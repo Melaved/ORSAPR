@@ -1,0 +1,48 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OrganizerPlugin", "OrganizerPlugin\OrganizerPlugin.csproj", "{BB27C5EB-34D5-49FB-9D91-7EA818EC22A9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ViewModel", "ViewModel\ViewModel.csproj", "{42012726-FE2D-4896-829A-8D17F1D67F24}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ViewModel.Tests", "ViewModel.Tests\ViewModel.Tests.csproj", "{8AF78537-43F1-4989-BB46-6FDD14787F91}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "Core\Core.csproj", "{E1C0009B-118B-4A30-BB19-DF43CC608E86}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core.Tests", "Core.Tests\Core.Tests.csproj", "{3D54CF3B-5523-4C6D-B153-675734FC505C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Wrapper", "Wrapper\Wrapper.csproj", "{1E1F69A4-972A-4C04-AA07-69A47FC13076}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E1C0009B-118B-4A30-BB19-DF43CC608E86}.Debug|x64.ActiveCfg = Debug|x64
+		{E1C0009B-118B-4A30-BB19-DF43CC608E86}.Debug|x64.Build.0 = Debug|x64
+		{E1C0009B-118B-4A30-BB19-DF43CC608E86}.Release|x64.ActiveCfg = Release|x64
+		{E1C0009B-118B-4A30-BB19-DF43CC608E86}.Release|x64.Build.0 = Release|x64
+		{3D54CF3B-5523-4C6D-B153-675734FC505C}.Debug|x64.ActiveCfg = Debug|x64
+		{3D54CF3B-5523-4C6D-B153-675734FC505C}.Debug|x64.Build.0 = Debug|x64
+		{3D54CF3B-5523-4C6D-B153-675734FC505C}.Release|x64.ActiveCfg = Release|x64
+		{3D54CF3B-5523-4C6D-B153-675734FC505C}.Release|x64.Build.0 = Release|x64
+		{BB27C5EB-34D5-49FB-9D91-7EA818EC22A9}.Debug|x64.ActiveCfg = Debug|x64
+		{BB27C5EB-34D5-49FB-9D91-7EA818EC22A9}.Debug|x64.Build.0 = Debug|x64
+		{BB27C5EB-34D5-49FB-9D91-7EA818EC22A9}.Release|x64.ActiveCfg = Release|x64
+		{BB27C5EB-34D5-49FB-9D91-7EA818EC22A9}.Release|x64.Build.0 = Release|x64
+		{42012726-FE2D-4896-829A-8D17F1D67F24}.Debug|x64.ActiveCfg = Debug|x64
+		{42012726-FE2D-4896-829A-8D17F1D67F24}.Debug|x64.Build.0 = Debug|x64
+		{42012726-FE2D-4896-829A-8D17F1D67F24}.Release|x64.ActiveCfg = Release|x64
+		{42012726-FE2D-4896-829A-8D17F1D67F24}.Release|x64.Build.0 = Release|x64
+		{8AF78537-43F1-4989-BB46-6FDD14787F91}.Debug|x64.ActiveCfg = Debug|x64
+		{8AF78537-43F1-4989-BB46-6FDD14787F91}.Debug|x64.Build.0 = Debug|x64
+		{8AF78537-43F1-4989-BB46-6FDD14787F91}.Release|x64.ActiveCfg = Release|x64
+		{8AF78537-43F1-4989-BB46-6FDD14787F91}.Release|x64.Build.0 = Release|x64
+		{1E1F69A4-972A-4C04-AA07-69A47FC13076}.Debug|x64.ActiveCfg = Debug|x64
+		{1E1F69A4-972A-4C04-AA07-69A47FC13076}.Debug|x64.Build.0 = Debug|x64
+		{1E1F69A4-972A-4C04-AA07-69A47FC13076}.Release|x64.ActiveCfg = Release|x64
+		{1E1F69A4-972A-4C04-AA07-69A47FC13076}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal

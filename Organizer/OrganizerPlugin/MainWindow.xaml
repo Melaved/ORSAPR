@@ -1,0 +1,170 @@
+<Window
+    x:Class="OrganizerPlugin.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:ViewModel;assembly=ViewModel"
+    Title="Модульный настольный органайзер"
+    Width="968"
+    Height="660"
+    MinWidth="660"
+    MinHeight="480"
+    Background="#F3F3F3"
+    FontFamily="Segoe UI"
+    FontSize="13"
+    Language="ru-RU"
+    WindowStartupLocation="CenterScreen">
+    <Window.DataContext>
+        <vm:MainViewModel />
+    </Window.DataContext>
+    <Window.Resources>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#505050" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,2,0,2" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="ErrorText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AF1822" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,1,0,2" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#BDBDBD" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="37*" MinWidth="250" />
+            <ColumnDefinition Width="14" />
+            <ColumnDefinition Width="62*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock
+            Grid.ColumnSpan="3"
+            Margin="0,0,0,10"
+            FontSize="19"
+            FontWeight="SemiBold"
+            Text="Модульный настольный органайзер" />
+        <Border Grid.Row="1" Style="{StaticResource Panel}">
+            <DockPanel>
+                <StackPanel
+                    Margin="0,10,0,0"
+                    HorizontalAlignment="Right"
+                    DockPanel.Dock="Bottom"
+                    Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,6,0"
+                        Padding="10,4"
+                        Command="{Binding ResetCommand}"
+                        Content="Сбросить" />
+                    <Button
+                        Padding="10,4"
+                        Command="{Binding BuildCommand}"
+                        Content="Построить" />
+                </StackPanel>
+                <TextBlock
+                    DockPanel.Dock="Top"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Text="Параметры" />
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel Margin="2,0,4,2">
+                        <TextBlock Margin="0,6,0,2" Text="Наружная длина L, мм" />
+                        <TextBox AutomationProperties.Name="Наружная длина L, мм" Text="{Binding LengthText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{Binding LengthRangeText}" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [LengthText]}" />
+                        <TextBlock Margin="0,6,0,2" Text="Наружная ширина W, мм" />
+                        <TextBox AutomationProperties.Name="Наружная ширина W, мм" Text="{Binding WidthText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="Допустимо: 100–250 мм" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [WidthText]}" />
+                        <TextBlock Margin="0,6,0,2" Text="Наружная высота H, мм" />
+                        <TextBox AutomationProperties.Name="Наружная высота H, мм" Text="{Binding HeightText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="Допустимо: 50–150 мм" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [HeightText]}" />
+                        <TextBlock Margin="0,6,0,2" Text="Толщина элементов T, мм" />
+                        <TextBox AutomationProperties.Name="Толщина элементов T, мм" Text="{Binding ThicknessText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="Допустимо: 3–10 мм" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [ThicknessText]}" />
+                        <TextBlock Margin="0,6,0,2" Text="Количество секций N, шт." />
+                        <TextBox AutomationProperties.Name="Количество секций N, шт." Text="{Binding SectionCountText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="Допустимо: целое число от 2 до 6" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [SectionCountText]}" />
+                        <TextBlock Margin="0,6,0,2" Text="Ширина первых N−1 секций S, мм" />
+                        <TextBox AutomationProperties.Name="Ширина первых N−1 секций S, мм" Text="{Binding SectionWidthText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{Binding SectionWidthRangeText}" />
+                        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding [SectionWidthText]}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <Border
+            Grid.Row="1"
+            Grid.Column="2"
+            Style="{StaticResource Panel}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Text="Справочная схема изделия" />
+                <Image
+                    Grid.Row="1"
+                    Margin="0,8"
+                    AutomationProperties.Name="Виды спереди, сверху и сбоку с размерами органайзера"
+                    RenderOptions.BitmapScalingMode="HighQuality"
+                    Source="Assets/OrganizerScheme.png"
+                    Stretch="Uniform" />
+                <StackPanel Grid.Row="2">
+                    <TextBlock
+                        Foreground="#505050"
+                        Text="Первые N−1 секций имеют внутреннюю ширину S. Последняя занимает оставшуюся часть внутренней длины корпуса. Её ширина — от S до 100 мм."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,8,0,2"
+                        FontWeight="SemiBold"
+                        Text="Условия совместимости:" />
+                    <TextBlock Text="N · S + (N + 1) · T ≤ L" />
+                    <TextBlock Text="L ≤ (N − 1) · S + (N + 1) · T + 100" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <TextBlock
+            Grid.Row="2"
+            Grid.ColumnSpan="3"
+            MinHeight="18"
+            Margin="0,6,0,0"
+            Foreground="#333333"
+            Text="{Binding StatusMessage}"
+            TextWrapping="Wrap" />
+    </Grid>
+</Window>

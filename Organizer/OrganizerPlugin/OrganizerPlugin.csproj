@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>OrganizerPlugin</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/OrganizerScheme.png" />
+    <ProjectReference Include="../ViewModel/ViewModel.csproj" />
+  </ItemGroup>
+</Project>
