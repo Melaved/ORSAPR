@@ -1,0 +1,11 @@
+{
+    "solution": {
+        "path": "Organizer.sln",
+        "projects": [
+            "Core\\Core.csproj",
+            "ViewModel\\ViewModel.csproj",
+            "Core.Tests\\Core.Tests.csproj",
+            "ViewModel.Tests\\ViewModel.Tests.csproj"
+        ]
+    }
+}

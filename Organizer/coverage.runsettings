@@ -5,7 +5,7 @@
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
           <Format>cobertura</Format>
-          <Include>[Core]*</Include>
+          <Include>[Core]*,[ViewModel]*</Include>
         </Configuration>
       </DataCollector>
     </DataCollectors>

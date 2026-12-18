@@ -1,262 +1,349 @@
 namespace Core.Tests
 {
+    using System;
+
     using Xunit;
 
-    /// <summary>Примеры из проекта системы, границы ТЗ и невозможные сочетания размеров.</summary>
+    /// <summary>
+    /// Проверки геометрии и границ параметров в миллиметрах.
+    /// </summary>
     public sealed class OrganizerParametersTests
     {
-        /// <summary>
-        /// Проверяет размеры и расчётные границы для исходного примера в числовой модели.
-        /// </summary>
+        /// <summary>Пустая модель требует ввода размеров.</summary>
         [Fact]
-        public void DefaultsMatchTheApprovedMockup()
+        public void NewParametersHaveNoReadyMadeDimensions()
         {
-            var parameters = new OrganizerParameters();
-            Assert.Equal(300.0, parameters.Length);
-            Assert.Equal(160.0, parameters.Width);
-            Assert.Equal(100.0, parameters.Height);
-            Assert.Equal(5.0, parameters.Thickness);
-            Assert.Equal(4, parameters.SectionCount);
-            Assert.Equal(68.75, parameters.SectionWidth);
-            Assert.Equal(300.0, parameters.MinLength);
-            Assert.Equal(331.25, parameters.MaxLength);
-            Assert.Equal(175.0 / 3, parameters.MinSectionWidth, 10);
-            Assert.Equal(68.75, parameters.MaxSectionWidth);
-            Assert.Empty(parameters.Validate());
+            var empty = new OrganizerParameters();
+            Assert.Equal(0, empty.Length);
+            Assert.Null(empty.SectionWidth);
+            Assert.Null(empty.LengthRange);
+            Assert.Equal(200m, empty.MinLength);
+            Assert.Equal(500m, empty.MaxLength);
+            Assert.Equal((2, 6), empty.SectionCountRange);
+            Assert.Equal(5, empty.Validate().Count);
+        }
+
+        /// <summary>Все секции занимают внутреннюю длину корпуса.</summary>
+        /// <param name="length">Наружная длина.</param>
+        /// <param name="exactWidth">
+        /// Ожидаемая ширина для случая с целым результатом.
+        /// </param>
+        [Theory]
+        [InlineData(441, 70)]
+        [InlineData(470, 0)]
+        public void AllCompartmentsFillTheCase(int length, int exactWidth)
+        {
+            var model = Create(length: length, count: 6, thickness: 3);
+            Assert.Empty(model.Validate());
+            decimal width = model.SectionWidth!.Value;
+            if (exactWidth > 0)
+            {
+                Assert.Equal(exactWidth, width);
+            }
+
+            Assert.Equal((201m, 500m), model.LengthRange!.Value);
+            Assert.Equal(201m, model.MinLength);
+            Assert.Equal(500m, model.MaxLength);
+            Assert.Equal(3m, model.GetSectionStart(1));
+            for (int section = 2; section <= 6; section++)
+            {
+                decimal previous = model.GetSectionStart(section - 1);
+                decimal pitch = model.GetSectionStart(section) - previous;
+                Assert.Equal((double)width, (double)(pitch - 3), 10);
+            }
+
+            decimal end = model.GetSectionStart(6) + width + 3;
+            Assert.Equal((double)length, (double)end, 10);
+        }
+
+        /// <summary>Проверяет границы длины и расчётной ширины.</summary>
+        /// <param name="length">Наружная длина.</param>
+        /// <param name="count">Количество секций.</param>
+        /// <param name="thickness">Толщина элементов.</param>
+        /// <param name="valid">Ожидаемая допустимость.</param>
+        [Theory]
+        [InlineData(200, 6, 3, false)]
+        [InlineData(201, 6, 3, true)]
+        [InlineData(215, 2, 5, true)]
+        [InlineData(216, 2, 5, false)]
+        [InlineData(199, 4, 5, false)]
+        [InlineData(500, 6, 5, true)]
+        [InlineData(501, 6, 5, false)]
+        public void WidthAndLengthLimitsAreInclusive(
+            int length,
+            int count,
+            int thickness,
+            bool valid)
+        {
+            var model = Create(
+                length: length,
+                count: count,
+                thickness: thickness);
+            Assert.Equal(valid, model.Validate().Count == 0);
         }
 
         /// <summary>
-        /// Проверяет нижнюю и верхнюю границы длины, допустимой при заданной ширине секций.
+        /// Сверяет оба направления зависимости L и N с исходным
+        /// неравенством для ширины секций на всех целых размерах L и T.
         /// </summary>
-        /// <param name="length">Наружная длина, мм.</param>
-        /// <param name="sectionWidth">Внутренняя ширина первых секций, мм.</param>
-        /// <param name="valid">Ожидаемая допустимость набора.</param>
-        [Theory]
-        [InlineData(300, 70, false)]
-        [InlineData(305, 70, true)]
-        [InlineData(335, 70, true)]
-        [InlineData(335.000001, 70, false)]
-        [InlineData(304.999999, 70, false)]
-        public void SectionWidthsRespectBothGeometricLimits(
-            double length,
-            double sectionWidth,
-            bool valid)
+        [Fact]
+        public void LengthAndCountRangesAgreeWithSectionWidth()
         {
-            var parameters = new OrganizerParameters
+            for (int length = 200; length <= 500; length++)
             {
-                Length = length,
-                SectionWidth = sectionWidth,
-            };
-            var errors = parameters.Validate();
-            Assert.Equal(305.0, parameters.MinLength);
-            Assert.Equal(335.0, parameters.MaxLength);
-            if (valid)
-            {
-                Assert.Empty(errors);
-            }
-            else
-            {
-                Assert.Equal(2, errors.Count);
-                Assert.Equal(errors["L"], errors["S"]);
-                if (length == 300)
+                for (int thickness = 3; thickness <= 10; thickness++)
                 {
-                    Assert.Contains("65 мм", errors["S"]);
+                    for (int count = 2; count <= 6; count++)
+                    {
+                        var model = Create(
+                            length: length,
+                            count: count,
+                            thickness: thickness);
+                        int space = length - ((count + 1) * thickness);
+                        bool fits = space >= 30 * count
+                            && space <= 100 * count;
+                        var lengths = model.LengthRange!.Value;
+                        var counts = model.SectionCountRange;
+
+                        Assert.Equal(
+                            fits,
+                            length >= lengths.Min && length <= lengths.Max);
+                        Assert.Equal(
+                            fits,
+                            count >= counts.Min && count <= counts.Max);
+                        Assert.Equal(fits, model.Validate().Count == 0);
+                    }
                 }
             }
         }
 
-        /// <summary>
-        /// Проверяет ошибку N и неопределённые границы диапазонов при недопустимом числе секций.
-        /// </summary>
-        /// <param name="count">Количество секций.</param>
-        [Theory]
-        [InlineData(1)]
-        [InlineData(0)]
-        [InlineData(7)]
-        public void InvalidCountPreventsDependentRanges(int count)
+        /// <summary>Проверяет смену диапазона N около границы.</summary>
+        [Fact]
+        public void SectionCountLimitsUseExactDimensions()
         {
-            var parameters = new OrganizerParameters { SectionCount = count };
-            Assert.True(double.IsNaN(parameters.MinLength));
-            Assert.True(double.IsNaN(parameters.MaxLength));
-            Assert.True(double.IsNaN(parameters.MinSectionWidth));
-            Assert.True(double.IsNaN(parameters.MaxSectionWidth));
-            Assert.True(parameters.Validate().ContainsKey("N"));
-            Assert.Single(parameters.Validate());
+            Assert.Equal((2, 6), Create(thickness: 0).SectionCountRange);
+            Assert.Equal((2, 5), Create(214.9999m).SectionCountRange);
+            Assert.Equal((2, 6), Create(215).SectionCountRange);
+            Assert.Equal((3, 6), Create(215.0001m).SectionCountRange);
+            Assert.Equal((5, 6), Create(length: 470).SectionCountRange);
+            var thickWalls = Create(200, thickness: 10);
+            Assert.Equal((2, 4), thickWalls.SectionCountRange);
         }
 
         /// <summary>
-        /// Проверяет одновременную выдачу ошибок по всем шести неверным параметрам.
+        /// Геометрия проверяется до усечения числа для экрана.
         /// </summary>
-        /// <param name="length">Наружная длина, мм.</param>
-        /// <param name="width">Наружная ширина, мм.</param>
-        /// <param name="height">Наружная высота, мм.</param>
-        /// <param name="thickness">Толщина элементов, мм.</param>
-        /// <param name="count">Количество секций.</param>
-        /// <param name="sectionWidth">Внутренняя ширина первых секций, мм.</param>
-        [Theory]
-        [InlineData(199.9, 99.9, 49.9, 2.9, 1, 29.9)]
-        [InlineData(500.1, 250.1, 150.1, 10.1, 7, 100.1)]
-        [InlineData(
-            double.NaN,
-            double.PositiveInfinity,
-            double.NegativeInfinity,
-            double.NaN,
-            0,
-            double.NaN)]
-        public void AllInvalidParametersAreReported(
-            double length,
-            double width,
-            double height,
-            double thickness,
-            int count,
-            double sectionWidth)
+        [Fact]
+        public void WidthValidationUsesUntruncatedValue()
         {
-            var parameters = new OrganizerParameters
-            {
-                Length = length,
-                Width = width,
-                Height = height,
-                Thickness = thickness,
-                SectionCount = count,
-                SectionWidth = sectionWidth,
-            };
-            var errors = parameters.Validate();
-            Assert.Equal(6, errors.Count);
-            foreach (string key in new[] { "L", "W", "H", "T", "N", "S" })
-            {
-                Assert.True(errors.ContainsKey(key));
-            }
+            var model = Create(length: 215.0001m, count: 2);
+            Assert.True(model.SectionWidth > 100m);
+            Assert.Contains("L", model.Validate().Keys);
         }
 
-        /// <summary>Проверяет результат валидации для граничных и дробных размеров.</summary>
-        /// <param name="length">Наружная длина, мм.</param>
-        /// <param name="width">Наружная ширина, мм.</param>
-        /// <param name="height">Наружная высота, мм.</param>
-        /// <param name="thickness">Толщина элементов, мм.</param>
+        /// <summary>Ошибка привязана к соответствующему полю.</summary>
+        /// <param name="width">Наружная ширина.</param>
+        /// <param name="height">Наружная высота.</param>
+        /// <param name="thickness">Толщина элементов.</param>
         /// <param name="count">Количество секций.</param>
-        /// <param name="sectionWidth">Внутренняя ширина первых секций, мм.</param>
-        /// <param name="valid">Ожидаемый результат проверки.</param>
+        /// <param name="key">Обозначение поля с ошибкой.</param>
         [Theory]
-        [InlineData(200, 100, 50, 3, 4, 30, true)]
-        [InlineData(500, 250, 150, 10, 4, 100, false)]
-        [InlineData(500, 250, 150, 10, 6, 70, true)]
-        [InlineData(215, 160, 100, 5, 2, 100, true)]
-        [InlineData(295.4, 160, 100, 5.2, 4, 67.35, true)]
-        public void BoundaryValuesFollowGeometry(
-            double length,
-            double width,
-            double height,
-            double thickness,
+        [InlineData(99, 50, 3, 4, "W")]
+        [InlineData(251, 50, 3, 4, "W")]
+        [InlineData(100, 49, 3, 4, "H")]
+        [InlineData(250, 151, 3, 4, "H")]
+        [InlineData(100, 50, 2, 4, "T")]
+        [InlineData(100, 50, 11, 4, "T")]
+        [InlineData(100, 50, 3, 1, "N")]
+        [InlineData(100, 50, 3, 7, "N")]
+        public void LimitsIdentifyTheInvalidInput(
+            int width,
+            int height,
+            int thickness,
             int count,
-            double sectionWidth,
+            string key)
+        {
+            var model = Create(
+                width: width,
+                height: height,
+                thickness: thickness,
+                count: count);
+            Assert.Contains(key, model.Validate().Keys);
+        }
+
+        /// <summary>
+        /// Перегородка допустима только внутри выбранной секции.
+        /// </summary>
+        /// <param name="section">Номер секции.</param>
+        /// <param name="distance">Отступ от стенки.</param>
+        /// <param name="valid">Ожидаемая допустимость.</param>
+        [Theory]
+        [InlineData(1, 1, true)]
+        [InlineData(4, 144, true)]
+        [InlineData(0, 10, false)]
+        [InlineData(5, 10, false)]
+        [InlineData(1, 0, false)]
+        [InlineData(1, -1, false)]
+        [InlineData(1, 145, false)]
+        [InlineData(1, 146, false)]
+        [InlineData(null, 10, false)]
+        [InlineData(1, null, false)]
+        [InlineData(null, null, true)]
+        public void DividerMustFitInsideChosenSection(
+            int? section,
+            int? distance,
             bool valid)
         {
-            var parameters = new OrganizerParameters
+            var model = Create(section: section, offset: distance);
+            Assert.Equal(valid, model.Validate().Count == 0);
+        }
+
+        /// <summary>
+        /// Независимые ошибки не мешают проверке остальных размеров.
+        /// </summary>
+        [Fact]
+        public void DividerValidationHandlesInvalidDimensions()
+        {
+            Assert.Contains(
+                "W",
+                Create(width: 0, section: 1, offset: 1).Validate().Keys);
+            Assert.Contains(
+                "T",
+                Create(thickness: 0, section: 1, offset: 1).Validate().Keys);
+            Assert.Empty(Create(section: 2, offset: 144.99999m).Validate());
+            var maximum = Create(width: 250, height: 150, thickness: 10);
+            Assert.Empty(maximum.Validate());
+        }
+
+        /// <summary>
+        /// Индекс секции проверяется до расчёта координаты.
+        /// </summary>
+        /// <param name="index">Проверяемый номер.</param>
+        /// <param name="count">Количество секций.</param>
+        [Theory]
+        [InlineData(0, 4)]
+        [InlineData(5, 4)]
+        [InlineData(1, 1)]
+        public void InvalidSectionHasNoStartCoordinate(int index, int count)
+        {
+            var model = Create(count: count);
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                model.GetSectionStart(index));
+        }
+
+        /// <summary>
+        /// Проверяет координаты, толщину и оба зазора в выбранной секции.
+        /// </summary>
+        /// <param name="section">Номер секции от левой стенки.</param>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(3)]
+        [InlineData(6)]
+        public void DividerSpansExactlyOneSection(int section)
+        {
+            var model = Create(
+                length: 470,
+                width: 150,
+                thickness: 3,
+                count: 6,
+                section: section,
+                offset: 70);
+
+            Assert.Empty(model.Validate());
+            Assert.Equal(141m, model.DividerOffsetLimit);
+            var divider = model.GetDividerBounds();
+            Assert.NotNull(divider);
+            var bounds = divider.Value;
+            decimal expectedX = 3m + ((section - 1) * (467m / 6));
+            Assert.Equal(expectedX, bounds.X, 20);
+            Assert.Equal(449m / 6, bounds.Length);
+            Assert.Equal(3m, bounds.Width);
+            Assert.Equal(70m, bounds.Y - 3);
+            Assert.Equal(71m, 150 - 3 - bounds.Y - bounds.Width);
+        }
+
+        /// <summary>Номер проверяется только при допустимом N.</summary>
+        [Fact]
+        public void InvalidCountDoesNotSuggestImpossibleSectionIndex()
+        {
+            var model = Create(count: 0, section: 1, offset: 70);
+            var errors = model.Validate();
+
+            Assert.Contains("N", errors.Keys);
+            Assert.DoesNotContain("K", errors.Keys);
+        }
+
+        /// <summary>Неполные данные не задают контур.</summary>
+        [Fact]
+        public void MissingDividerInputsHaveNoBounds()
+        {
+            Assert.Null(Create().GetDividerBounds());
+            Assert.Null(Create(section: 1).GetDividerBounds());
+            Assert.Null(Create(offset: 10).GetDividerBounds());
+        }
+
+        /// <summary>Учитываются обе стенки и толщина перегородки.</summary>
+        [Fact]
+        public void FractionalOffsetMustLeaveSpaceOnBothSides()
+        {
+            var exact = Create(
+                width: 105.2m,
+                thickness: 5.1m,
+                section: 2,
+                offset: 89.9m);
+            var inside = Create(
+                width: 105.2m,
+                thickness: 5.1m,
+                section: 2,
+                offset: 89.8999m);
+
+            Assert.Equal(89.9m, exact.DividerOffsetLimit);
+            Assert.Contains("D", exact.Validate().Keys);
+            Assert.Empty(inside.Validate());
+        }
+
+        /// <summary>
+        /// Оба зазора должны сохраниться при передаче координат в САПР.
+        /// </summary>
+        [Fact]
+        public void DividerCannotTouchWallAfterCoordinateConversion()
+        {
+            const decimal gap = 0.00000000000000000001m;
+            var front = Create(section: 1, offset: gap);
+            var back = Create(section: 4, offset: 145m - gap);
+
+            Assert.Contains("Зазор", front.Validate()["D"]);
+            Assert.Contains("Зазор", back.Validate()["D"]);
+        }
+
+        /// <summary>Создаёт исходные данные конкретного теста.</summary>
+        /// <param name="length">Длина корпуса.</param>
+        /// <param name="width">Ширина корпуса.</param>
+        /// <param name="height">Высота корпуса.</param>
+        /// <param name="thickness">Толщина элементов.</param>
+        /// <param name="count">Количество секций.</param>
+        /// <param name="section">Номер разделяемой секции.</param>
+        /// <param name="offset">Отступ перегородки от стенки.</param>
+        /// <returns>Параметры для проверки.</returns>
+        private static OrganizerParameters Create(
+            decimal length = 300,
+            decimal width = 160,
+            decimal height = 100,
+            decimal thickness = 5,
+            int count = 4,
+            int? section = null,
+            decimal? offset = null)
+        {
+            return new OrganizerParameters
             {
                 Length = length,
                 Width = width,
                 Height = height,
                 Thickness = thickness,
                 SectionCount = count,
-                SectionWidth = sectionWidth,
+                DividedSection = section,
+                DividerOffset = offset,
             };
-            Assert.Equal(valid, parameters.Validate().Count == 0);
-        }
-
-        /// <summary>
-        /// Проверяет пояснения для случаев, когда диапазон S или диапазон L оказывается пустым.
-        /// </summary>
-        [Fact]
-        public void ImpossibleIntervalsAreExplained()
-        {
-            var parameters = new OrganizerParameters
-            {
-                Length = 200,
-                SectionCount = 6,
-                Thickness = 10,
-                SectionWidth = 30,
-            };
-            Assert.Equal(30.0, parameters.MinSectionWidth);
-            Assert.True(parameters.MinSectionWidth > parameters.MaxSectionWidth);
-            Assert.Contains("допустимых значений S нет", parameters.Validate()["S"]);
-
-            parameters.SectionWidth = 95;
-            Assert.Equal(500.0, parameters.MaxLength);
-            Assert.True(parameters.MinLength > parameters.MaxLength);
-            Assert.Contains("допустимых значений L нет", parameters.Validate()["L"]);
-        }
-
-        /// <summary>
-        /// Проверяет, что ошибка исходного размера не порождает дополнительную ошибку
-        /// совместимости.
-        /// </summary>
-        /// <param name="thickness">Толщина элементов, мм.</param>
-        /// <param name="sectionWidth">Внутренняя ширина первых секций, мм.</param>
-        /// <param name="symbol">Обозначение поля, для которого ожидается ошибка.</param>
-        [Theory]
-        [InlineData(2, 68.75, "T")]
-        [InlineData(5, 101, "S")]
-        public void InvalidGeometricInputIsReportedByItself(
-            double thickness,
-            double sectionWidth,
-            string symbol)
-        {
-            var parameters = new OrganizerParameters
-            {
-                Thickness = thickness,
-                SectionWidth = sectionWidth,
-            };
-            var errors = parameters.Validate();
-            Assert.Single(errors);
-            Assert.True(errors.ContainsKey(symbol));
-        }
-
-        /// <summary>
-        /// Проверяет ограничение расчётных границ абсолютными пределами длины и ширины секции.
-        /// </summary>
-        [Fact]
-        public void GeometricRangesRespectTheFixedLimits()
-        {
-            var parameters = new OrganizerParameters
-            {
-                Length = 500,
-                SectionCount = 2,
-                SectionWidth = 30,
-            };
-            Assert.Equal(200.0, parameters.MinLength);
-            Assert.Equal(100.0, parameters.MaxSectionWidth);
-        }
-
-        /// <summary>
-        /// Проверяет, что ошибка наружной ширины и несовместимость L и S видны одновременно.
-        /// </summary>
-        [Fact]
-        public void IndependentErrorsDoNotHideGeometryErrors()
-        {
-            var parameters = new OrganizerParameters { Width = 90, SectionWidth = 70 };
-            var errors = parameters.Validate();
-            Assert.Equal(3, errors.Count);
-            Assert.True(errors.ContainsKey("W"));
-            Assert.Equal(errors["L"], errors["S"]);
-            parameters.Width = 160;
-            parameters.Length = 305;
-            Assert.Empty(parameters.Validate());
-        }
-
-        /// <summary>
-        /// Проверяет сохранение введённых размеров и независимость результатов двух вызовов
-        /// Validate().
-        /// </summary>
-        [Fact]
-        public void ValidationKeepsUserValuesAndReturnsFreshErrors()
-        {
-            var parameters = new OrganizerParameters { SectionWidth = 70 };
-            var oldErrors = parameters.Validate();
-            Assert.Equal(70.0, parameters.SectionWidth);
-            Assert.Equal(300.0, parameters.Length);
-            parameters.SectionWidth = 68.75;
-            Assert.Empty(parameters.Validate());
-            Assert.Equal(2, oldErrors.Count);
         }
     }
 }

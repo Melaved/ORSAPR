@@ -3,10 +3,15 @@ namespace ViewModel
     using System;
     using System.Windows.Input;
 
-    /// <summary>Связывает кнопку формы с действием и условием его доступности.</summary>
+    /// <summary>
+    /// Связывает кнопку формы с действием и условием его доступности.
+    /// </summary>
     internal sealed class FormCommand : ICommand
     {
+        /// <summary>Действие, связанное с кнопкой.</summary>
         private readonly Action _execute;
+
+        /// <summary>Условие доступности действия.</summary>
         private readonly Func<bool> _canExecute;
 
         /// <summary>Создаёт команду для кнопки формы.</summary>
@@ -19,11 +24,14 @@ namespace ViewModel
         }
 
         /// <summary>
-        /// Возникает, когда привязанной кнопке нужно заново проверить доступность команды.
+        /// Возникает, когда привязанной кнопке нужно заново проверить
+        /// доступность команды.
         /// </summary>
         public event EventHandler? CanExecuteChanged;
 
-        /// <summary>Проверяет доступность действия по текущему состоянию формы.</summary>
+        /// <summary>
+        /// Проверяет доступность действия по текущему состоянию формы.
+        /// </summary>
         /// <param name="parameter">
         /// Параметр команды WPF. Кнопки органайзера его не используют.
         /// </param>
@@ -42,7 +50,10 @@ namespace ViewModel
             }
         }
 
-        /// <summary>Уведомляет кнопку об изменении условий выполнения команды.</summary>
-        internal void Refresh() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+        /// <summary>
+        /// Уведомляет кнопку об изменении условий выполнения команды.
+        /// </summary>
+        internal void Refresh() =>
+            CanExecuteChanged?.Invoke(this, EventArgs.Empty);
     }
 }

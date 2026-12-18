@@ -2,163 +2,286 @@ namespace Core
 {
     using System;
     using System.Collections.Generic;
-    using System.Globalization;
 
-    /// <summary>Размеры органайзера в миллиметрах и правила совместимости секций.</summary>
+    /// <summary>
+    /// Размеры корпуса и правила размещения перегородок. Все размеры в мм.
+    /// </summary>
     public sealed class OrganizerParameters
     {
-        private const double LowerLength = 200;
-        private const double UpperLength = 500;
-        private const double LowerSectionWidth = 30;
-        private const double UpperSectionWidth = 100;
-        private const int MinSections = 2;
-        private const int MaxSections = 6;
+        /// <summary>Минимальная наружная ширина корпуса, мм.</summary>
+        public const int MinWidth = 100;
+
+        /// <summary>Максимальная наружная ширина корпуса, мм.</summary>
+        public const int MaxWidth = 250;
+
+        /// <summary>Минимальная наружная высота корпуса, мм.</summary>
+        public const int MinHeight = 50;
+
+        /// <summary>Максимальная наружная высота корпуса, мм.</summary>
+        public const int MaxHeight = 150;
+
+        /// <summary>Минимальная толщина элементов, мм.</summary>
+        public const int MinThickness = 3;
+
+        /// <summary>Максимальная толщина элементов, мм.</summary>
+        public const int MaxThickness = 10;
+
+        /// <summary>Нижний предел длины корпуса без учёта секций.</summary>
+        private const int LowerLength = 200;
+
+        /// <summary>Верхний предел длины корпуса без учёта секций.</summary>
+        private const int UpperLength = 500;
+
+        /// <summary>Минимальное число секций в одном ряду.</summary>
+        private const int MinSectionCount = 2;
+
+        /// <summary>Максимальное число секций в одном ряду.</summary>
+        private const int MaxSectionCount = 6;
+
+        /// <summary>Минимальная внутренняя ширина секции, мм.</summary>
+        public static int MinSectionWidth { get; } = 30;
+
+        /// <summary>Максимальная внутренняя ширина секции, мм.</summary>
+        public static int MaxSectionWidth { get; } = 100;
 
         /// <summary>Наружная длина L.</summary>
-        public double Length { get; set; } = 300;
+        public decimal Length { get; init; }
 
         /// <summary>Наружная ширина W.</summary>
-        public double Width { get; set; } = 160;
+        public decimal Width { get; init; }
 
         /// <summary>Наружная высота H.</summary>
-        public double Height { get; set; } = 100;
+        public decimal Height { get; init; }
 
         /// <summary>Толщина T основания, стенок и перегородок.</summary>
-        public double Thickness { get; set; } = 5;
+        public decimal Thickness { get; init; }
 
-        /// <summary>Количество секций N.</summary>
-        public int SectionCount { get; set; } = 4;
+        /// <summary>Количество одинаковых секций N.</summary>
+        public int SectionCount { get; init; }
 
-        /// <summary>Внутренняя ширина S каждой из первых N−1 секций.</summary>
-        public double SectionWidth { get; set; } = 68.75;
-
-        /// <summary>Нижняя допустимая граница L при текущих N, S и T.</summary>
-        public double MinLength => HasValidSectionCount
-            ? Math.Max(LowerLength, (SectionCount * SectionWidth) + WallsLength)
-            : double.NaN;
-
-        /// <summary>Верхняя допустимая граница L при текущих N, S и T.</summary>
-        public double MaxLength => HasValidSectionCount
-            ? Math.Min(
-                UpperLength,
-                ((SectionCount - 1) * SectionWidth) + WallsLength + UpperSectionWidth)
-            : double.NaN;
-
-        /// <summary>Нижняя допустимая граница S при текущих L, N и T.</summary>
-        public double MinSectionWidth => HasValidSectionCount
-            ? Math.Max(
-                LowerSectionWidth,
-                (Length - WallsLength - UpperSectionWidth) / (SectionCount - 1))
-            : double.NaN;
-
-        /// <summary>Верхняя допустимая граница S при текущих L, N и T.</summary>
-        public double MaxSectionWidth => HasValidSectionCount
-            ? Math.Min(UpperSectionWidth, (Length - WallsLength) / SectionCount)
-            : double.NaN;
-
-        /// <summary>Показывает, можно ли использовать число секций в формулах диапазонов.</summary>
-        private bool HasValidSectionCount =>
-            SectionCount >= MinSections && SectionCount <= MaxSections;
+        /// <summary>Номер разделяемой секции, начиная с единицы.</summary>
+        public int? DividedSection { get; init; }
 
         /// <summary>
-        /// Суммарная толщина двух торцевых стенок и N−1 перегородок вдоль длины корпуса.
+        /// Отступ от внутренней поверхности передней стенки до ближней
+        /// грани поперечной перегородки.
         /// </summary>
-        private double WallsLength => (SectionCount + 1) * Thickness;
+        public decimal? DividerOffset { get; init; }
 
-        /// <summary>Проверяет пределы размеров и внутреннюю ширину последней секции.</summary>
-        /// <remarks>
-        /// Первые N−1 секций имеют ширину S. Остаток внутренней длины образует последнюю секцию. Её
-        /// ширина должна быть от S до 100 мм включительно. При нарушении этого условия сообщение
-        /// относится и к L, и к S.
-        /// </remarks>
-        /// <returns>
-        /// Словарь сообщений по обозначениям из ТЗ. Для допустимого набора словарь пуст.
-        /// </returns>
+        /// <summary>Ширина каждой секции без усечения размера.</summary>
+        public decimal? SectionWidth =>
+            HasLayout && HasValidLength
+                ? (Length - GetWallsLength(SectionCount)) / SectionCount
+                : null;
+
+        /// <summary>
+        /// Допустимые длины корпуса с учётом количества и ширины секций.
+        /// </summary>
+        public (decimal Min, decimal Max)? LengthRange =>
+            HasLayout ? GetLengthRange(SectionCount) : null;
+
+        /// <summary>Минимальная длина при текущих N и T, мм.</summary>
+        public decimal MinLength => LengthRange?.Min ?? LowerLength;
+
+        /// <summary>Максимальная длина при текущих N и T, мм.</summary>
+        public decimal MaxLength => LengthRange?.Max ?? UpperLength;
+
+        /// <summary>
+        /// Допустимые целые N при заданных L и T. Пока размеров нет,
+        /// действует общий диапазон количества секций.
+        /// </summary>
+        public (int Min, int Max) SectionCountRange
+        {
+            get
+            {
+                if (!HasValidLength || !HasValidThickness)
+                {
+                    return (MinSectionCount, MaxSectionCount);
+                }
+
+                // С ростом N обе границы длины возрастают. Проверяем
+                // те же границы, что и при валидации, без округления S.
+                int min = MinSectionCount;
+                int max = MaxSectionCount;
+                for (int n = MinSectionCount; n <= MaxSectionCount; n++)
+                {
+                    var range = GetLengthRange(n);
+                    if (Length > range.Max)
+                    {
+                        min = n + 1;
+                    }
+
+                    if (Length < range.Min)
+                    {
+                        max = n - 1;
+                        break;
+                    }
+                }
+
+                return (min, max);
+            }
+        }
+
+        /// <summary>
+        /// Из ширины корпуса вычитаются две стенки и сама перегородка.
+        /// На границе задняя часть секции исчезнет, поэтому предел строгий.
+        /// </summary>
+        public decimal? DividerOffsetLimit =>
+            HasValidThickness && Width is >= MinWidth and <= MaxWidth
+                ? Width - (3 * Thickness)
+                : null;
+
+        /// <summary>Можно ли нумеровать секции от единицы до N.</summary>
+        public bool HasValidSectionCount =>
+            SectionCount is >= MinSectionCount and <= MaxSectionCount;
+
+        /// <summary>Длина соответствует ограничениям корпуса.</summary>
+        private bool HasValidLength =>
+            Length is >= LowerLength and <= UpperLength;
+
+        /// <summary>Толщину можно использовать в расчётах.</summary>
+        private bool HasValidThickness =>
+            Thickness is >= MinThickness and <= MaxThickness;
+
+        /// <summary>Известны число секций и толщина всех стенок.</summary>
+        private bool HasLayout => HasValidSectionCount && HasValidThickness;
+
+        /// <summary>Проверяет размеры и их совместимость.</summary>
+        /// <returns>Сообщения об ошибках по обозначениям полей.</returns>
         public Dictionary<string, string> Validate()
         {
             var errors = new Dictionary<string, string>();
-            CheckRange(errors, "L", Length, LowerLength, UpperLength);
-            CheckRange(errors, "W", Width, 100, 250);
-            CheckRange(errors, "H", Height, 50, 150);
-            CheckRange(errors, "T", Thickness, 3, 10);
-            CheckRange(errors, "S", SectionWidth, LowerSectionWidth, UpperSectionWidth);
+            CheckRange(errors, "L", Length, MinLength, MaxLength);
+            CheckRange(errors, "W", Width, MinWidth, MaxWidth);
+            CheckRange(errors, "H", Height, MinHeight, MaxHeight);
+            CheckRange(errors, "T", Thickness, MinThickness, MaxThickness);
             if (!HasValidSectionCount)
             {
-                errors["N"] = "N: количество секций должно быть от 2 до 6.";
+                var (min, max) = SectionCountRange;
+                errors["N"] = $"N: введите целое число от {min} до {max}.";
             }
 
-            // Проверка геометрии имеет смысл, когда известны допустимые L, N, T и S.
-            if (errors.ContainsKey("L") || errors.ContainsKey("N")
-                || errors.ContainsKey("T") || errors.ContainsKey("S"))
+            if (LengthRange is { } range && HasValidLength
+                && (Length < range.Min || Length > range.Max))
             {
-                return errors;
+                errors["L"] = Length < range.Min
+                    ? $"S меньше {MinSectionWidth} мм. Измените L, N или T."
+                    : $"S больше {MaxSectionWidth} мм. Измените L, N или T.";
+                errors["N"] = errors["L"];
             }
 
-            double lastWidth = Length - WallsLength - ((SectionCount - 1) * SectionWidth);
-
-            // Компенсируем только погрешность double у точной границы, не округляя размеры.
-            double tolerance = 4 * (Math.BitIncrement(Length) - Length);
-            string? problem = null;
-            var culture = CultureInfo.GetCultureInfo("ru-RU");
-            if (lastWidth < SectionWidth - tolerance)
+            if (DividedSection.HasValue || DividerOffset.HasValue)
             {
-                problem = string.Format(
-                    culture,
-                    "При L = {0} мм и S = {1} мм ширина последней секции — {2:G15} мм. "
-                        + "Требуется не менее {1} мм.",
-                    Length,
-                    SectionWidth,
-                    lastWidth);
-            }
-            else if (lastWidth > UpperSectionWidth + tolerance)
-            {
-                problem = string.Format(
-                    culture,
-                    "При L = {0} мм и S = {1} мм ширина последней секции — {2:G15} мм. " 
-                        + "Требуется не более {3} мм.",
-                    Length,
-                    SectionWidth,
-                    lastWidth,
-                    UpperSectionWidth);
-            }
-
-            if (problem != null)
-            {
-                if (MinSectionWidth > MaxSectionWidth + tolerance)
-                {
-                    problem += " При текущих L, N и T допустимых значений S нет.";
-                }
-
-                if (MinLength > MaxLength + tolerance)
-                {
-                    problem += " При текущих S, N и T допустимых значений L нет.";
-                }
-
-                errors["L"] = problem;
-                errors["S"] = problem;
+                ValidateDivider(errors);
             }
 
             return errors;
         }
 
+        /// <summary>Вычисляет положение левой грани секции.</summary>
+        /// <param name="section">Номер секции слева, от единицы.</param>
+        /// <returns>Координата X в миллиметрах.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Секция отсутствует или размеры для расчёта не заданы.
+        /// </exception>
+        public decimal GetSectionStart(int section)
+        {
+            if (section < 1 || section > SectionCount
+                || SectionWidth is not decimal width)
+            {
+                throw new ArgumentOutOfRangeException(nameof(section));
+            }
+
+            return Thickness + ((section - 1) * (width + Thickness));
+        }
+
         /// <summary>
-        /// Записывает ошибку, если размер выходит за границы или имеет значение NaN.
+        /// Для проверенной модели возвращает контур поперечной перегородки.
         /// </summary>
-        /// <param name="errors">Словарь ошибок текущей проверки.</param>
-        /// <param name="symbol">Обозначение размера из ТЗ.</param>
-        /// <param name="value">Проверяемый размер в миллиметрах.</param>
-        /// <param name="lower">Нижняя допустимая граница включительно.</param>
-        /// <param name="upper">Верхняя допустимая граница включительно.</param>
+        /// <returns>Угол и размеры или null без перегородки.</returns>
+        public (decimal X, decimal Y, decimal Length, decimal Width)?
+            GetDividerBounds()
+        {
+            if (DividedSection is not int section
+                || DividerOffset is not decimal offset)
+            {
+                return null;
+            }
+
+            decimal x = GetSectionStart(section);
+            return (x, Thickness + offset, SectionWidth!.Value, Thickness);
+        }
+
+        /// <summary>Проверяет размер с включёнными границами.</summary>
+        /// <param name="errors">Обнаруженные ошибки.</param>
+        /// <param name="symbol">Обозначение размера на чертеже.</param>
+        /// <param name="value">Введённый размер.</param>
+        /// <param name="lower">Допустимый минимум.</param>
+        /// <param name="upper">Допустимый максимум.</param>
         private static void CheckRange(
             Dictionary<string, string> errors,
             string symbol,
-            double value,
-            double lower,
-            double upper)
+            decimal value,
+            decimal lower,
+            decimal upper)
         {
-            if (!(value >= lower && value <= upper))
+            if (value < lower || value > upper)
             {
-                errors[symbol] = $"{symbol}: введите число от {lower} до {upper} мм.";
+                errors[symbol] =
+                    $"{symbol}: введите число от {lower} до {upper} мм.";
+            }
+        }
+
+        /// <summary>Учитывает две стенки и N − 1 перегородок.</summary>
+        /// <param name="count">Количество секций в ряду.</param>
+        /// <returns>Длина, занятая стенками и перегородками, мм.</returns>
+        private decimal GetWallsLength(int count) => (count + 1) * Thickness;
+
+        /// <summary>Ограничивает длину корпуса по ширине секции.</summary>
+        /// <param name="count">Число секций при расчёте.</param>
+        /// <returns>Включительные границы длины в миллиметрах.</returns>
+        private (decimal Min, decimal Max) GetLengthRange(int count)
+        {
+            decimal walls = GetWallsLength(count);
+            decimal min = (MinSectionWidth * count) + walls;
+            decimal max = (MaxSectionWidth * count) + walls;
+            return (Math.Max(LowerLength, min), Math.Min(UpperLength, max));
+        }
+
+        /// <summary>Проверяет номер секции и оба зазора по оси Y.</summary>
+        /// <param name="errors">Обнаруженные ошибки.</param>
+        private void ValidateDivider(Dictionary<string, string> errors)
+        {
+            if (HasValidSectionCount
+                && (DividedSection is not int index
+                    || index < 1 || index > SectionCount))
+            {
+                errors["K"] = $"Номер секции — от 1 до {SectionCount}.";
+            }
+
+            if (DividerOffset is not decimal offset || offset <= 0)
+            {
+                errors["D"] = "Отступ должен быть больше нуля.";
+            }
+            else if (DividerOffsetLimit is decimal limit)
+            {
+                if (offset >= limit)
+                {
+                    errors["D"] =
+                        "Уменьшите отступ D. За перегородкой нужен зазор.";
+                    return;
+                }
+
+                // API 5 принимает double. Проверяем, что при преобразовании
+                // обе грани перегородки останутся внутри секции.
+                double front = (double)(Thickness + offset);
+                double back = front + (double)Thickness;
+                if (front <= (double)Thickness
+                    || back >= (double)(Width - Thickness))
+                {
+                    errors["D"] =
+                        "Измените отступ D. Зазор слишком мал для САПР.";
+                }
             }
         }
     }

@@ -8,50 +8,105 @@ namespace ViewModel
     using System.Linq;
     using System.Runtime.CompilerServices;
     using System.Windows.Input;
+
     using Core;
-    using Wrapper;
 
-    /// <summary>Текст полей ввода, зависимые диапазоны и команды главного окна.</summary>
-    public sealed class MainViewModel : INotifyPropertyChanged, INotifyDataErrorInfo
+    /// <summary>
+    /// Текст полей ввода, зависимые диапазоны и команды главного окна.
+    /// </summary>
+    public sealed class MainViewModel
+        : INotifyPropertyChanged, INotifyDataErrorInfo
     {
-        private static readonly CultureInfo _russian = CultureInfo.GetCultureInfo("ru-RU");
+        /// <summary>Масштаб для усечения размеров до тысячных мм.</summary>
+        private const decimal DisplayScale = 1000m;
 
-        private static readonly Dictionary<string, string> _fields = new()
-        {
-            ["L"] = nameof(LengthText),
-            ["W"] = nameof(WidthText),
-            ["H"] = nameof(HeightText),
-            ["T"] = nameof(ThicknessText),
-            ["N"] = nameof(SectionCountText),
-            ["S"] = nameof(SectionWidthText),
-        };
+        /// <summary>Культура вывода размеров с десятичной запятой.</summary>
+        private static readonly CultureInfo _russianCulture =
+            CultureInfo.GetCultureInfo("ru-RU");
 
-        private readonly OrganizerBuilder _builder = new();
+        /// <summary>Привязка ошибок модели к полям окна.</summary>
+        private static readonly Dictionary<string, string> _fields =
+            new Dictionary<string, string>
+            {
+                ["L"] = nameof(LengthText),
+                ["W"] = nameof(WidthText),
+                ["H"] = nameof(HeightText),
+                ["T"] = nameof(ThicknessText),
+                ["N"] = nameof(SectionCountText),
+                ["K"] = nameof(DividedSectionText),
+                ["D"] = nameof(DividerOffsetText),
+            };
+
+        /// <summary>Построитель, переданный при создании формы.</summary>
+        private readonly IOrganizerBuilder _builder;
+
+        /// <summary>Построение по проверенным параметрам.</summary>
         private readonly FormCommand _buildCommand;
+
+        /// <summary>Возврат к пустой форме.</summary>
         private readonly FormCommand _resetCommand;
-        private readonly HashSet<string> _editedFields = new();
-        private Dictionary<string, string> _errors = new();
+
+        /// <summary>Поля, в которые пользователь уже вводил данные.</summary>
+        private readonly HashSet<string> _editedFields =
+            new HashSet<string>();
+
+        /// <summary>Ошибки, которые нужно показать в окне.</summary>
+        private Dictionary<string, string> _errors =
+            new Dictionary<string, string>();
+
+        /// <summary>Проверенный набор для ближайшего построения.</summary>
         private OrganizerParameters? _parameters;
+
+        /// <summary>Ввод наружной длины до преобразования в число.</summary>
         private string _lengthText = string.Empty;
+
+        /// <summary>Ввод наружной ширины корпуса.</summary>
         private string _widthText = string.Empty;
+
+        /// <summary>Ввод наружной высоты вместе с основанием.</summary>
         private string _heightText = string.Empty;
+
+        /// <summary>Ввод общей толщины элементов.</summary>
         private string _thicknessText = string.Empty;
+
+        /// <summary>Ввод количества основных секций.</summary>
         private string _sectionCountText = string.Empty;
-        private string _sectionWidthText = string.Empty;
+
+        /// <summary>Включено ли разделение выбранной секции.</summary>
+        private bool _hasDivider;
+
+        /// <summary>Ввод номера разделяемой секции.</summary>
+        private string _dividedSectionText = string.Empty;
+
+        /// <summary>Ввод отступа поперечной перегородки.</summary>
+        private string _dividerOffsetText = string.Empty;
+
+        /// <summary>Текущий текст строки состояния окна.</summary>
         private string _statusMessage = string.Empty;
 
-        /// <summary>Создаёт команды и подготавливает форму к вводу шести параметров.</summary>
-        public MainViewModel()
+        /// <summary>
+        /// Создаёт команды и подготавливает форму к вводу размеров.
+        /// </summary>
+        /// <param name="builder">
+        /// Построитель, используемый командой формы.
+        /// </param>
+        public MainViewModel(IOrganizerBuilder builder)
         {
+            _builder =
+                builder ?? throw new ArgumentNullException(nameof(builder));
             _buildCommand = new FormCommand(BuildModel, CanBuild);
             _resetCommand = new FormCommand(ResetParameters, () => !IsBusy);
             UpdateValidation();
         }
 
-        /// <summary>Уведомляет окно об изменении значения, используемого в привязке.</summary>
+        /// <summary>
+        /// Уведомляет окно об изменении значения, используемого в привязке.
+        /// </summary>
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        /// <summary>Сообщает окну, для какого поля изменился результат проверки.</summary>
+        /// <summary>
+        /// Сообщает окну, для какого поля изменился результат проверки.
+        /// </summary>
         public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
 
         /// <summary>Введённый текст наружной длины L в миллиметрах.</summary>
@@ -61,14 +116,18 @@ namespace ViewModel
             set => SetInput(ref _lengthText, value);
         }
 
-        /// <summary>Введённый текст наружной ширины W в миллиметрах.</summary>
+        /// <summary>
+        /// Введённый текст наружной ширины W в миллиметрах.
+        /// </summary>
         public string WidthText
         {
             get => _widthText;
             set => SetInput(ref _widthText, value);
         }
 
-        /// <summary>Введённый текст наружной высоты H в миллиметрах.</summary>
+        /// <summary>
+        /// Введённый текст наружной высоты H в миллиметрах.
+        /// </summary>
         public string HeightText
         {
             get => _heightText;
@@ -76,7 +135,8 @@ namespace ViewModel
         }
 
         /// <summary>
-        /// Введённый текст толщины основания, стенок и перегородок T в миллиметрах.
+        /// Введённый текст толщины основания, стенок и перегородок T в
+        /// миллиметрах.
         /// </summary>
         public string ThicknessText
         {
@@ -91,23 +151,77 @@ namespace ViewModel
             set => SetInput(ref _sectionCountText, value);
         }
 
-        /// <summary>Введённый текст внутренней ширины S первых N−1 секций в миллиметрах.</summary>
-        public string SectionWidthText
-        {
-            get => _sectionWidthText;
-            set => SetInput(ref _sectionWidthText, value);
-        }
+        /// <summary>
+        /// Ширина равных секций для отображения в миллиметрах.
+        /// </summary>
+        public string SectionWidthText { get; private set; } = string.Empty;
 
-        /// <summary>Подсказка под полем L с границами длины для введённых N, S и T.</summary>
+        /// <summary>Допустимый диапазон длины корпуса.</summary>
         public string LengthRangeText { get; private set; } = string.Empty;
 
-        /// <summary>
-        /// Подсказка под полем S с границами ширины секции для введённых L, N и T.
-        /// </summary>
-        public string SectionWidthRangeText { get; private set; } = string.Empty;
+        /// <summary>Ограничения наружной ширины.</summary>
+        public string WidthRangeText { get; } = FormatRange(
+            OrganizerParameters.MinWidth,
+            OrganizerParameters.MaxWidth);
+
+        /// <summary>Ограничения наружной высоты.</summary>
+        public string HeightRangeText { get; } = FormatRange(
+            OrganizerParameters.MinHeight,
+            OrganizerParameters.MaxHeight);
+
+        /// <summary>Ограничения толщины элементов.</summary>
+        public string ThicknessRangeText { get; } = FormatRange(
+            OrganizerParameters.MinThickness,
+            OrganizerParameters.MaxThickness);
+
+        /// <summary>Допустимое число секций при заданных L и T.</summary>
+        public string SectionCountRangeText { get; private set; } =
+            string.Empty;
+
+        /// <summary>Ограничения расчётной ширины каждой секции.</summary>
+        public string SectionWidthRangeText { get; } = FormatRange(
+            OrganizerParameters.MinSectionWidth,
+            OrganizerParameters.MaxSectionWidth);
+
+        /// <summary>Номера секций с учётом текущего значения N.</summary>
+        public string DividedSectionRangeText { get; private set; } =
+            string.Empty;
+
+        /// <summary>Ограничение отступа по ширине и толщине.</summary>
+        public string DividerRangeText { get; private set; } = string.Empty;
+
+        /// <summary>Включает поперечную перегородку в одной секции.</summary>
+        public bool HasDivider
+        {
+            get => _hasDivider;
+            set
+            {
+                if (_hasDivider != value)
+                {
+                    _hasDivider = value;
+                    OnPropertyChanged();
+                    UpdateValidation();
+                }
+            }
+        }
+
+        /// <summary>Номер секции с поперечной перегородкой.</summary>
+        public string DividedSectionText
+        {
+            get => _dividedSectionText;
+            set => SetInput(ref _dividedSectionText, value);
+        }
+
+        /// <summary>Расстояние от передней стенки до перегородки.</summary>
+        public string DividerOffsetText
+        {
+            get => _dividerOffsetText;
+            set => SetInput(ref _dividerOffsetText, value);
+        }
 
         /// <summary>
-        /// Подсказка по заполнению формы или сообщение о ходе и результате построения.
+        /// Подсказка по заполнению формы или сообщение о ходе и результате
+        /// построения.
         /// </summary>
         public string StatusMessage
         {
@@ -119,55 +233,102 @@ namespace ViewModel
             }
         }
 
-        /// <summary>Показывает, есть ли ошибки, отображаемые у отредактированных полей.</summary>
+        /// <summary>
+        /// Показывает, есть ли ошибки, отображаемые у отредактированных
+        /// полей.
+        /// </summary>
         /// <remarks>
-        /// У пустой исходной формы ошибок ещё нет. Построение доступно после ввода всех шести
-        /// допустимых значений.
+        /// Пустые поля при запуске не подсвечиваются. Для построения нужны
+        /// все размеры.
         /// </remarks>
         public bool HasErrors => _errors.Count != 0;
 
-        /// <summary>Команда построения органайзера по текущим параметрам.</summary>
+        /// <summary>
+        /// Команда построения органайзера по текущим параметрам.
+        /// </summary>
         public ICommand BuildCommand => _buildCommand;
 
-        /// <summary>Команда очистки шести полей ввода и связанных с ними ошибок.</summary>
+        /// <summary>
+        /// Команда очистки полей ввода и связанных с ними ошибок.
+        /// </summary>
         public ICommand ResetCommand => _resetCommand;
 
-        /// <summary>Показывает, выполняется ли построение в КОМПАС-3D.</summary>
+        /// <summary>
+        /// Показывает, выполняется ли построение в КОМПАС-3D.
+        /// </summary>
         public bool IsBusy { get; private set; }
 
-        /// <summary>Возвращает пояснение для вывода рядом с полем формы.</summary>
-        /// <param name="field">Имя строкового свойства ввода, например LengthText.</param>
-        /// <value>
-        /// Текст ошибки или пустая строка. Общее пояснение для L и S выводится возле S.
-        /// </value>
+        /// <summary>
+        /// Возвращает пояснение для вывода рядом с полем формы.
+        /// </summary>
+        /// <param name="field">
+        /// Имя строкового свойства ввода, например LengthText.
+        /// </param>
         public string this[string field]
         {
             get
             {
-                if (!_errors.TryGetValue(field, out string? message))
+                string? message = _errors.GetValueOrDefault(field);
+
+                // Общая ошибка подсвечивает L и N через GetErrors,
+                // но в тексте формы выводится один раз под длиной.
+                if (field == nameof(SectionCountText)
+                    && message == _errors.GetValueOrDefault(
+                        nameof(LengthText)))
                 {
                     return string.Empty;
                 }
 
-                bool duplicate = field == nameof(LengthText)
-                    && _errors.GetValueOrDefault(nameof(SectionWidthText)) == message;
-                return duplicate ? string.Empty : message;
+                return message ?? string.Empty;
             }
         }
 
-        /// <summary>Возвращает ошибки поля для механизма валидации WPF.</summary>
-        /// <param name="propertyName">Имя свойства, к которому привязано поле ввода.</param>
+        /// <summary>
+        /// Возвращает ошибки поля для механизма валидации WPF.
+        /// </summary>
+        /// <param name="propertyName">
+        /// Имя свойства, к которому привязано поле ввода.
+        /// </param>
         /// <returns>
-        /// Коллекция с сообщением поля. При отсутствии ошибки или имени свойства коллекция пуста.
+        /// Коллекция с сообщением поля. При отсутствии ошибки или имени
+        /// свойства коллекция пуста.
         /// </returns>
         public IEnumerable GetErrors(string? propertyName)
         {
-            return propertyName != null && _errors.TryGetValue(propertyName, out string? message)
+            return propertyName != null
+                && _errors.TryGetValue(propertyName, out string? message)
                 ? new[] { message } : Array.Empty<string>();
         }
 
+        /// <summary>Отбрасывает знаки после тысячных для вывода.</summary>
+        /// <param name="value">Расчётный размер в миллиметрах.</param>
+        /// <param name="markApproximate">Отмечать усечённую границу.</param>
+        /// <returns>Размер с десятичной запятой.</returns>
+        private static string FormatSize(
+            decimal value,
+            bool markApproximate = false)
+        {
+            decimal truncated =
+                decimal.Truncate(value * DisplayScale) / DisplayScale;
+            string prefix = markApproximate && truncated != value
+                ? "≈" : string.Empty;
+            return string.Create(_russianCulture, $"{prefix}{truncated}");
+        }
+
+        /// <summary>Показывает границы размеров в миллиметрах.</summary>
+        /// <param name="minimum">Нижняя включительная граница.</param>
+        /// <param name="maximum">Верхняя включительная граница.</param>
+        /// <returns>Подсказка для поля размера.</returns>
+        private static string FormatRange(decimal minimum, decimal maximum)
+        {
+            string min = FormatSize(minimum, markApproximate: true);
+            string max = FormatSize(maximum, markApproximate: true);
+            return $"Допустимо: {min}–{max} мм";
+        }
+
         /// <summary>
-        /// Сохраняет изменённый текст, отмечает поле как отредактированное и запускает проверку.
+        /// Сохраняет изменённый текст, отмечает поле как отредактированное и
+        /// запускает проверку.
         /// </summary>
         /// <param name="storage">Поле, в котором хранится строка.</param>
         /// <param name="value">Новый текст из окна.</param>
@@ -189,7 +350,8 @@ namespace ViewModel
         }
 
         /// <summary>
-        /// Очищает все шесть полей, снимает подсветку и обновляет доступность построения.
+        /// Очищает поля, снимает подсветку и обновляет доступность
+        /// построения.
         /// </summary>
         private void ResetParameters()
         {
@@ -199,7 +361,10 @@ namespace ViewModel
             _heightText = string.Empty;
             _thicknessText = string.Empty;
             _sectionCountText = string.Empty;
-            _sectionWidthText = string.Empty;
+            _dividedSectionText = string.Empty;
+            _dividerOffsetText = string.Empty;
+            _hasDivider = false;
+            OnPropertyChanged(nameof(HasDivider));
             foreach (string field in _fields.Values)
             {
                 OnPropertyChanged(field);
@@ -209,25 +374,28 @@ namespace ViewModel
         }
 
         /// <summary>
-        /// Собирает ошибки ввода и геометрии, обновляет подсветку, диапазоны и кнопку построения.
+        /// Собирает ошибки ввода и геометрии, обновляет подсветку, диапазоны
+        /// и кнопку построения.
         /// </summary>
         /// <remarks>
-        /// Числовые параметры сохраняются после разбора всех шести полей. Геометрическую
-        /// допустимость набора проверяет OrganizerParameters.Validate().
+        /// Числовые параметры сохраняются после разбора всех обязательных
+        /// полей. Размеры проверяет OrganizerParameters.Validate().
         /// </remarks>
         private void UpdateValidation()
         {
             var previous = _errors;
             _errors = new Dictionary<string, string>();
             bool complete = TryCreateParameters(out var input);
-            _parameters = complete ? input : null;
+
             var domainErrors = input.Validate();
+            _parameters = complete && domainErrors.Count == 0 ? input : null;
             foreach (var error in domainErrors)
             {
                 _errors.TryAdd(_fields[error.Key], error.Value);
             }
 
-            // Пустое нетронутое поле отключает построение, но не подсвечивается.
+            // Пустое нетронутое поле отключает построение, но не
+            // подсвечивается.
             foreach (string field in _fields.Values)
             {
                 if (!_editedFields.Contains(field))
@@ -238,25 +406,16 @@ namespace ViewModel
 
             foreach (string field in previous.Keys.Union(_errors.Keys))
             {
-                if (previous.GetValueOrDefault(field) != _errors.GetValueOrDefault(field))
+                if (previous.GetValueOrDefault(field)
+                    != _errors.GetValueOrDefault(field))
                 {
-                    ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(field));
+                    ErrorsChanged?.Invoke(
+                        this,
+                        new DataErrorsChangedEventArgs(field));
                 }
             }
 
-            bool wallsKnown = !domainErrors.ContainsKey("T") && !domainErrors.ContainsKey("N");
-            string? lengthError = domainErrors.GetValueOrDefault("L");
-            string? sectionError = domainErrors.GetValueOrDefault("S");
-            // Общая ошибка совместимости L/S допускает расчёт границ для исправления.
-            bool geometryError = lengthError != null && lengthError == sectionError;
-            LengthRangeText = wallsKnown && (sectionError == null || geometryError)
-                ? FormatRange(input.MinLength, input.MaxLength)
-                : "200–500 мм. Зависимый диапазон пока не рассчитан.";
-            SectionWidthRangeText = wallsKnown && (lengthError == null || geometryError)
-                ? FormatRange(input.MinSectionWidth, input.MaxSectionWidth, input.Length)
-                : "30–100 мм. Зависимый диапазон пока не рассчитан.";
-            OnPropertyChanged(nameof(LengthRangeText));
-            OnPropertyChanged(nameof(SectionWidthRangeText));
+            UpdateHints(input);
             OnPropertyChanged(nameof(HasErrors));
             OnPropertyChanged("Item[]");
             if (HasErrors)
@@ -267,123 +426,142 @@ namespace ViewModel
             {
                 StatusMessage = complete
                     ? "Параметры заданы корректно. Готово к построению."
-                    : "Введите все шесть параметров органайзера.";
+                    : "Введите обязательные параметры органайзера.";
             }
+
             _buildCommand.Refresh();
         }
 
-        /// <summary>Преобразует шесть строк формы в числовые параметры.</summary>
-        /// <param name="parameters">
-        /// Набор для расчёта подсказок, в том числе при частично заполненной форме.
-        /// </param>
-        /// <returns>
-        /// true, если все шесть строк удалось разобрать. Геометрия проверяется отдельно.
-        /// </returns>
-        private bool TryCreateParameters(out OrganizerParameters parameters)
+        /// <summary>Обновляет подсказки и расчётную ширину.</summary>
+        /// <param name="input">Размеры, разобранные из текста.</param>
+        private void UpdateHints(OrganizerParameters input)
         {
-            double length = ReadMillimetres(LengthText, "L");
-            double width = ReadMillimetres(WidthText, "W");
-            double height = ReadMillimetres(HeightText, "H");
-            double thickness = ReadMillimetres(ThicknessText, "T");
-            double sectionWidth = ReadMillimetres(SectionWidthText, "S");
-            if (!int.TryParse(SectionCountText, NumberStyles.Integer, _russian, out int count))
+            LengthRangeText = FormatRange(input.MinLength, input.MaxLength);
+
+            var (min, max) = input.SectionCountRange;
+            SectionCountRangeText =
+                $"Допустимо: целое число от {min} до {max}";
+            DividedSectionRangeText = input.HasValidSectionCount
+                ? $"Допустимо: целое число от 1 до {input.SectionCount}"
+                : "Сначала укажите количество секций N.";
+
+            SectionWidthText = input.SectionWidth is decimal width
+                ? FormatSize(width)
+                : string.Empty;
+
+            if (input.DividerOffsetLimit is decimal limit)
             {
-                _errors[nameof(SectionCountText)] = "N: введите целое число от 2 до 6.";
+                string upper = FormatSize(limit, markApproximate: true);
+                DividerRangeText = $"Больше 0 и меньше {upper} мм";
+            }
+            else
+            {
+                DividerRangeText = "Для расчёта отступа укажите W и T.";
             }
 
+            OnPropertyChanged(nameof(DividerRangeText));
+            OnPropertyChanged(nameof(LengthRangeText));
+            OnPropertyChanged(nameof(SectionCountRangeText));
+            OnPropertyChanged(nameof(DividedSectionRangeText));
+            OnPropertyChanged(nameof(SectionWidthText));
+        }
+
+        /// <summary>
+        /// Читает размеры и включённые параметры перегородки.
+        /// </summary>
+        /// <param name="parameters">Параметры для проверки в Core.</param>
+        /// <returns>Все обязательные поля содержат числа.</returns>
+        private bool TryCreateParameters(out OrganizerParameters parameters)
+        {
             parameters = new OrganizerParameters
             {
-                Length = length,
-                Width = width,
-                Height = height,
-                Thickness = thickness,
-                SectionCount = count,
-                SectionWidth = sectionWidth,
+                Length = ReadMillimetres(LengthText, "L"),
+                Width = ReadMillimetres(WidthText, "W"),
+                Height = ReadMillimetres(HeightText, "H"),
+                Thickness = ReadMillimetres(ThicknessText, "T"),
+                SectionCount = ReadInteger(SectionCountText, "N"),
+                DividedSection =
+                    HasDivider ? ReadInteger(DividedSectionText, "K") : null,
+                DividerOffset = HasDivider
+                    ? ReadMillimetres(DividerOffsetText, "D") : null,
             };
             return _errors.Count == 0;
         }
 
-        /// <summary>Разбирает размер в миллиметрах и записывает ошибку поля при неудаче.</summary>
-        /// <param name="text">
-        /// Текст размера с точкой или запятой в качестве десятичного разделителя.
-        /// </param>
-        /// <param name="symbol">Обозначение поля из ТЗ.</param>
-        /// <returns>Конечное число при успешном разборе, иначе NaN.</returns>
-        private double ReadMillimetres(string text, string symbol)
+        /// <summary>Читает целое число из поля формы.</summary>
+        /// <param name="text">Содержимое поля.</param>
+        /// <param name="symbol">Обозначение параметра.</param>
+        /// <returns>Число или ноль при ошибке ввода.</returns>
+        private int ReadInteger(string text, string symbol)
         {
-            // Разрешены запятая и точка; пробел не считается разделителем тысяч.
-            string normalized = text.Trim().Replace(',', '.');
-            const NumberStyles style =
-                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
-            if (double.TryParse(normalized, style, CultureInfo.InvariantCulture, out double value)
-                && double.IsFinite(value))
+            if (int.TryParse(
+                text,
+                NumberStyles.Integer,
+                _russianCulture,
+                out int value))
             {
                 return value;
             }
 
-            _errors[_fields[symbol]] = $"{symbol}: введите число в миллиметрах.";
-            return double.NaN;
+            _errors[_fields[symbol]] = symbol == "K"
+                ? "Номер секции должен быть целым числом."
+                : $"{symbol}: введите целое число.";
+            return 0;
         }
-
-        /// <summary>Формирует подсказку для зависимого диапазона размеров.</summary>
-        /// <param name="min">Нижняя граница в миллиметрах.</param>
-        /// <param name="max">Верхняя граница в миллиметрах.</param>
-        /// <param name="length">
-        /// Длина корпуса для вычисления погрешности ширины секции.
-        /// Для диапазона длины масштаб задают сами границы.
-        /// </param>
-        /// <returns>
-        /// Границы диапазона или сообщение, что при таком сочетании размеров диапазон пуст.
-        /// </returns>
-        private static string FormatRange(double min, double max, double? length = null)
-        {
-            // Как и в Validate(), учитываем погрешность нескольких операций с длиной корпуса.
-            double scale = length ?? Math.Max(min, max);
-            double tolerance = 4 * (Math.BitIncrement(scale) - scale);
-            if (min > max + tolerance)
-            {
-                return "При этих параметрах допустимых значений нет.";
-            }
-
-            if (Math.Abs(max - min) <= tolerance)
-            {
-                return $"Допустимо: {FormatLimit(min)} мм";
-            }
-
-            return $"Допустимо: {FormatLimit(min)}–{FormatLimit(max)} мм";
-        }
-
-        /// <summary>Форматирует границу диапазона с точностью до трёх десятичных знаков.</summary>
-        /// <param name="value">Расчётное значение в миллиметрах.</param>
-        /// <returns>Строка со знаком приближения, если значение пришлось округлить.</returns>
-        private static string FormatLimit(double value)
-        {
-            string formatted = value.ToString("0.###", _russian);
-            return Math.Round(value, 3) == value ? formatted : $"≈{formatted}";
-        }
-
-        /// <summary>Проверяет готовность формы к запуску построителя.</summary>
-        /// <returns>
-        /// true, если все параметры введены, проверка пройдена и построитель свободен.
-        /// </returns>
-        private bool CanBuild() => _parameters != null && !HasErrors && !IsBusy;
 
         /// <summary>
-        /// Повторно проверяет ввод, запускает построитель и сообщает о результате в строке
-        /// состояния.
+        /// Читает миллиметры с точкой или запятой в качестве разделителя.
+        /// </summary>
+        /// <param name="text">Содержимое поля.</param>
+        /// <param name="symbol">Обозначение параметра.</param>
+        /// <returns>Размер или ноль при ошибке ввода.</returns>
+        private decimal ReadMillimetres(string text, string symbol)
+        {
+            string normalized = text.Trim().Replace(',', '.');
+            const NumberStyles style =
+                NumberStyles.AllowLeadingSign
+                    | NumberStyles.AllowDecimalPoint;
+            if (decimal.TryParse(
+                normalized,
+                style,
+                CultureInfo.InvariantCulture,
+                out var value))
+            {
+                return value;
+            }
+
+            _errors[_fields[symbol]] = symbol == "D"
+                ? "Введите отступ в миллиметрах."
+                : $"{symbol}: введите число в миллиметрах.";
+            return 0;
+        }
+
+        /// <summary>
+        /// Проверяет готовность формы к запуску построителя.
+        /// </summary>
+        /// <returns>
+        /// true, если все параметры введены, проверка пройдена и построитель
+        /// свободен.
+        /// </returns>
+        private bool CanBuild() =>
+            _parameters != null && !HasErrors && !IsBusy;
+
+        /// <summary>
+        /// Повторно проверяет ввод, запускает построитель и сообщает о
+        /// результате в строке состояния.
         /// </summary>
         private async void BuildModel()
         {
-            UpdateValidation();
-            var parameters = _parameters;
-            if (parameters == null || !CanBuild())
-            {
-                return;
-            }
-
             SetBusy(true);
             try
             {
+                // Отключение полей может завершить редактирование в WPF.
+                UpdateValidation();
+                if (_parameters is not { } parameters)
+                {
+                    return;
+                }
+
                 StatusMessage = "Идёт построение в КОМПАС-3D…";
                 await _builder.BuildAsync(parameters);
                 StatusMessage = "Модель построена.";
@@ -398,7 +576,9 @@ namespace ViewModel
             }
         }
 
-        /// <summary>Обновляет состояние занятости и доступность команд формы.</summary>
+        /// <summary>
+        /// Обновляет состояние занятости и доступность команд формы.
+        /// </summary>
         /// <param name="busy">true, пока идёт построение.</param>
         private void SetBusy(bool busy)
         {
@@ -410,9 +590,11 @@ namespace ViewModel
 
         /// <summary>Уведомляет WPF об изменении свойства.</summary>
         /// <param name="name">
-        /// Имя свойства или индексатора, значение которого следует перечитать.
+        /// Имя свойства или индексатора, значение которого следует
+        /// перечитать.
         /// </param>
-        private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        private void OnPropertyChanged(
+            [CallerMemberName] string? name = null) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 }
