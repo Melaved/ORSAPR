@@ -138,7 +138,7 @@ namespace Core.Tests
         {
             var model = Create(length: 215.0001m, count: 2);
             Assert.True(model.SectionWidth > 100m);
-            Assert.Contains("L", model.Validate().Keys);
+            Assert.Contains(nameof(model.Length), model.Validate().Keys);
         }
 
         /// <summary>Ошибка привязана к соответствующему полю.</summary>
@@ -146,16 +146,16 @@ namespace Core.Tests
         /// <param name="height">Наружная высота.</param>
         /// <param name="thickness">Толщина элементов.</param>
         /// <param name="count">Количество секций.</param>
-        /// <param name="key">Обозначение поля с ошибкой.</param>
+        /// <param name="key">Имя свойства с ошибкой.</param>
         [Theory]
-        [InlineData(99, 50, 3, 4, "W")]
-        [InlineData(251, 50, 3, 4, "W")]
-        [InlineData(100, 49, 3, 4, "H")]
-        [InlineData(250, 151, 3, 4, "H")]
-        [InlineData(100, 50, 2, 4, "T")]
-        [InlineData(100, 50, 11, 4, "T")]
-        [InlineData(100, 50, 3, 1, "N")]
-        [InlineData(100, 50, 3, 7, "N")]
+        [InlineData(99, 50, 3, 4, nameof(OrganizerParameters.Width))]
+        [InlineData(251, 50, 3, 4, nameof(OrganizerParameters.Width))]
+        [InlineData(100, 49, 3, 4, nameof(OrganizerParameters.Height))]
+        [InlineData(250, 151, 3, 4, nameof(OrganizerParameters.Height))]
+        [InlineData(100, 50, 2, 4, nameof(OrganizerParameters.Thickness))]
+        [InlineData(100, 50, 11, 4, nameof(OrganizerParameters.Thickness))]
+        [InlineData(100, 50, 3, 1, nameof(OrganizerParameters.SectionCount))]
+        [InlineData(100, 50, 3, 7, nameof(OrganizerParameters.SectionCount))]
         public void LimitsIdentifyTheInvalidInput(
             int width,
             int height,
@@ -205,10 +205,10 @@ namespace Core.Tests
         public void DividerValidationHandlesInvalidDimensions()
         {
             Assert.Contains(
-                "W",
+                nameof(OrganizerParameters.Width),
                 Create(width: 0, section: 1, offset: 1).Validate().Keys);
             Assert.Contains(
-                "T",
+                nameof(OrganizerParameters.Thickness),
                 Create(thickness: 0, section: 1, offset: 1).Validate().Keys);
             Assert.Empty(Create(section: 2, offset: 144.99999m).Validate());
             var maximum = Create(width: 250, height: 150, thickness: 10);
@@ -269,8 +269,8 @@ namespace Core.Tests
             var model = Create(count: 0, section: 1, offset: 70);
             var errors = model.Validate();
 
-            Assert.Contains("N", errors.Keys);
-            Assert.DoesNotContain("K", errors.Keys);
+            Assert.Contains(nameof(model.SectionCount), errors.Keys);
+            Assert.DoesNotContain(nameof(model.DividedSection), errors.Keys);
         }
 
         /// <summary>Неполные данные не задают контур.</summary>
@@ -298,7 +298,9 @@ namespace Core.Tests
                 offset: 89.8999m);
 
             Assert.Equal(89.9m, exact.DividerOffsetLimit);
-            Assert.Contains("D", exact.Validate().Keys);
+            Assert.Contains(
+                nameof(exact.DividerOffset),
+                exact.Validate().Keys);
             Assert.Empty(inside.Validate());
         }
 
@@ -312,8 +314,9 @@ namespace Core.Tests
             var front = Create(section: 1, offset: gap);
             var back = Create(section: 4, offset: 145m - gap);
 
-            Assert.Contains("Зазор", front.Validate()["D"]);
-            Assert.Contains("Зазор", back.Validate()["D"]);
+            const string key = nameof(OrganizerParameters.DividerOffset);
+            Assert.Contains("Зазор", front.Validate()[key]);
+            Assert.Contains("Зазор", back.Validate()[key]);
         }
 
         /// <summary>Создаёт исходные данные конкретного теста.</summary>

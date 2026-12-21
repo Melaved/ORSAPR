@@ -24,17 +24,21 @@ namespace ViewModel
         private static readonly CultureInfo _russianCulture =
             CultureInfo.GetCultureInfo("ru-RU");
 
-        /// <summary>Привязка ошибок модели к полям окна.</summary>
+        /// <summary>Имена свойств модели и связанных с ними полей.</summary>
         private static readonly Dictionary<string, string> _fields =
             new Dictionary<string, string>
             {
-                ["L"] = nameof(LengthText),
-                ["W"] = nameof(WidthText),
-                ["H"] = nameof(HeightText),
-                ["T"] = nameof(ThicknessText),
-                ["N"] = nameof(SectionCountText),
-                ["K"] = nameof(DividedSectionText),
-                ["D"] = nameof(DividerOffsetText),
+                [nameof(OrganizerParameters.Length)] = nameof(LengthText),
+                [nameof(OrganizerParameters.Width)] = nameof(WidthText),
+                [nameof(OrganizerParameters.Height)] = nameof(HeightText),
+                [nameof(OrganizerParameters.Thickness)] =
+                    nameof(ThicknessText),
+                [nameof(OrganizerParameters.SectionCount)] =
+                    nameof(SectionCountText),
+                [nameof(OrganizerParameters.DividedSection)] =
+                    nameof(DividedSectionText),
+                [nameof(OrganizerParameters.DividerOffset)] =
+                    nameof(DividerOffsetText),
             };
 
         /// <summary>Построитель, переданный при создании формы.</summary>
@@ -473,26 +477,46 @@ namespace ViewModel
         /// <returns>Все обязательные поля содержат числа.</returns>
         private bool TryCreateParameters(out OrganizerParameters parameters)
         {
+            const string sizeError = "введите число в миллиметрах.";
             parameters = new OrganizerParameters
             {
-                Length = ReadMillimetres(LengthText, "L"),
-                Width = ReadMillimetres(WidthText, "W"),
-                Height = ReadMillimetres(HeightText, "H"),
-                Thickness = ReadMillimetres(ThicknessText, "T"),
-                SectionCount = ReadInteger(SectionCountText, "N"),
-                DividedSection =
-                    HasDivider ? ReadInteger(DividedSectionText, "K") : null,
+                Length = ReadMillimetres(
+                    LengthText, nameof(LengthText), $"L: {sizeError}"),
+                Width = ReadMillimetres(
+                    WidthText, nameof(WidthText), $"W: {sizeError}"),
+                Height = ReadMillimetres(
+                    HeightText, nameof(HeightText), $"H: {sizeError}"),
+                Thickness = ReadMillimetres(
+                    ThicknessText, nameof(ThicknessText), $"T: {sizeError}"),
+                SectionCount = ReadInteger(
+                    SectionCountText,
+                    nameof(SectionCountText),
+                    "N: введите целое число."),
+                DividedSection = HasDivider
+                    ? ReadInteger(
+                        DividedSectionText,
+                        nameof(DividedSectionText),
+                        "Номер секции должен быть целым числом.")
+                    : null,
                 DividerOffset = HasDivider
-                    ? ReadMillimetres(DividerOffsetText, "D") : null,
+                    ? ReadMillimetres(
+                        DividerOffsetText,
+                        nameof(DividerOffsetText),
+                        "Введите отступ в миллиметрах.")
+                    : null,
             };
             return _errors.Count == 0;
         }
 
         /// <summary>Читает целое число из поля формы.</summary>
         /// <param name="text">Содержимое поля.</param>
-        /// <param name="symbol">Обозначение параметра.</param>
+        /// <param name="fieldName">Имя свойства ввода в окне.</param>
+        /// <param name="errorMessage">Сообщение при ошибке ввода.</param>
         /// <returns>Число или ноль при ошибке ввода.</returns>
-        private int ReadInteger(string text, string symbol)
+        private int ReadInteger(
+            string text,
+            string fieldName,
+            string errorMessage)
         {
             if (int.TryParse(
                 text,
@@ -503,9 +527,7 @@ namespace ViewModel
                 return value;
             }
 
-            _errors[_fields[symbol]] = symbol == "K"
-                ? "Номер секции должен быть целым числом."
-                : $"{symbol}: введите целое число.";
+            _errors[fieldName] = errorMessage;
             return 0;
         }
 
@@ -513,9 +535,13 @@ namespace ViewModel
         /// Читает миллиметры с точкой или запятой в качестве разделителя.
         /// </summary>
         /// <param name="text">Содержимое поля.</param>
-        /// <param name="symbol">Обозначение параметра.</param>
+        /// <param name="fieldName">Имя свойства ввода в окне.</param>
+        /// <param name="errorMessage">Сообщение при ошибке ввода.</param>
         /// <returns>Размер или ноль при ошибке ввода.</returns>
-        private decimal ReadMillimetres(string text, string symbol)
+        private decimal ReadMillimetres(
+            string text,
+            string fieldName,
+            string errorMessage)
         {
             string normalized = text.Trim().Replace(',', '.');
             const NumberStyles style =
@@ -530,9 +556,7 @@ namespace ViewModel
                 return value;
             }
 
-            _errors[_fields[symbol]] = symbol == "D"
-                ? "Введите отступ в миллиметрах."
-                : $"{symbol}: введите число в миллиметрах.";
+            _errors[fieldName] = errorMessage;
             return 0;
         }
 

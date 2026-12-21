@@ -103,17 +103,19 @@ namespace Core
                 // те же границы, что и при валидации, без округления S.
                 int min = MinSectionCount;
                 int max = MaxSectionCount;
-                for (int n = MinSectionCount; n <= MaxSectionCount; n++)
+                for (int sectionCount = MinSectionCount;
+                    sectionCount <= MaxSectionCount;
+                    sectionCount++)
                 {
-                    var range = GetLengthRange(n);
+                    var range = GetLengthRange(sectionCount);
                     if (Length > range.Max)
                     {
-                        min = n + 1;
+                        min = sectionCount + 1;
                     }
 
                     if (Length < range.Min)
                     {
-                        max = n - 1;
+                        max = sectionCount - 1;
                         break;
                     }
                 }
@@ -147,27 +149,39 @@ namespace Core
         private bool HasLayout => HasValidSectionCount && HasValidThickness;
 
         /// <summary>Проверяет размеры и их совместимость.</summary>
-        /// <returns>Сообщения об ошибках по обозначениям полей.</returns>
+        /// <returns>Сообщения об ошибках по именам свойств модели.</returns>
         public Dictionary<string, string> Validate()
         {
             var errors = new Dictionary<string, string>();
-            CheckRange(errors, "L", Length, MinLength, MaxLength);
-            CheckRange(errors, "W", Width, MinWidth, MaxWidth);
-            CheckRange(errors, "H", Height, MinHeight, MaxHeight);
-            CheckRange(errors, "T", Thickness, MinThickness, MaxThickness);
+            CheckRange(
+                errors, nameof(Length), Length, MinLength, MaxLength, 'L');
+            CheckRange(
+                errors, nameof(Width), Width, MinWidth, MaxWidth, 'W');
+            CheckRange(
+                errors, nameof(Height), Height, MinHeight, MaxHeight, 'H');
+            CheckRange(
+                errors,
+                nameof(Thickness),
+                Thickness,
+                MinThickness,
+                MaxThickness,
+                'T');
+
             if (!HasValidSectionCount)
             {
                 var (min, max) = SectionCountRange;
-                errors["N"] = $"N: введите целое число от {min} до {max}.";
+                errors[nameof(SectionCount)] =
+                    $"N: введите целое число от {min} до {max}.";
             }
 
             if (LengthRange is { } range && HasValidLength
                 && (Length < range.Min || Length > range.Max))
             {
-                errors["L"] = Length < range.Min
+                string message = Length < range.Min
                     ? $"S меньше {MinSectionWidth} мм. Измените L, N или T."
                     : $"S больше {MaxSectionWidth} мм. Измените L, N или T.";
-                errors["N"] = errors["L"];
+                errors[nameof(Length)] = message;
+                errors[nameof(SectionCount)] = message;
             }
 
             if (DividedSection.HasValue || DividerOffset.HasValue)
@@ -214,20 +228,22 @@ namespace Core
 
         /// <summary>Проверяет размер с включёнными границами.</summary>
         /// <param name="errors">Обнаруженные ошибки.</param>
-        /// <param name="symbol">Обозначение размера на чертеже.</param>
+        /// <param name="propertyName">Имя проверяемого свойства.</param>
         /// <param name="value">Введённый размер.</param>
         /// <param name="lower">Допустимый минимум.</param>
         /// <param name="upper">Допустимый максимум.</param>
+        /// <param name="symbol">Обозначение в тексте сообщения.</param>
         private static void CheckRange(
             Dictionary<string, string> errors,
-            string symbol,
+            string propertyName,
             decimal value,
             decimal lower,
-            decimal upper)
+            decimal upper,
+            char symbol)
         {
             if (value < lower || value > upper)
             {
-                errors[symbol] =
+                errors[propertyName] =
                     $"{symbol}: введите число от {lower} до {upper} мм.";
             }
         }
@@ -256,18 +272,20 @@ namespace Core
                 && (DividedSection is not int index
                     || index < 1 || index > SectionCount))
             {
-                errors["K"] = $"Номер секции — от 1 до {SectionCount}.";
+                errors[nameof(DividedSection)] =
+                    $"Номер секции — от 1 до {SectionCount}.";
             }
 
             if (DividerOffset is not decimal offset || offset <= 0)
             {
-                errors["D"] = "Отступ должен быть больше нуля.";
+                errors[nameof(DividerOffset)] =
+                    "Отступ должен быть больше нуля.";
             }
             else if (DividerOffsetLimit is decimal limit)
             {
                 if (offset >= limit)
                 {
-                    errors["D"] =
+                    errors[nameof(DividerOffset)] =
                         "Уменьшите отступ D. За перегородкой нужен зазор.";
                     return;
                 }
@@ -279,7 +297,7 @@ namespace Core
                 if (front <= (double)Thickness
                     || back >= (double)(Width - Thickness))
                 {
-                    errors["D"] =
+                    errors[nameof(DividerOffset)] =
                         "Измените отступ D. Зазор слишком мал для САПР.";
                 }
             }
