@@ -4,33 +4,46 @@ namespace ViewModel.Tests
     using System.Linq;
     using System.Threading.Tasks;
 
-    using Xunit;
+    using NUnit.Framework;
 
     /// <summary>
     /// Проверки ввода и команд с заменой построителя КОМПАС.
     /// </summary>
+    [TestFixture]
     public sealed class MainViewModelTests
     {
         /// <summary>Проверяет состояние только что открытой формы.</summary>
-        [Fact]
+        [Test]
         public void EmptyFormHasNoParametersOrErrors()
         {
             var form = new MainViewModel(new MockBuilder());
-            Assert.Empty(form.LengthText);
-            Assert.Empty(form.WidthText);
-            Assert.Empty(form.HeightText);
-            Assert.Empty(form.ThicknessText);
-            Assert.Empty(form.SectionCountText);
-            Assert.Empty(form.SectionWidthText);
-            Assert.Equal("Допустимо: 200–500 мм", form.LengthRangeText);
-            Assert.Equal("Допустимо: 100–250 мм", form.WidthRangeText);
-            Assert.Equal("Допустимо: 50–150 мм", form.HeightRangeText);
-            Assert.Equal("Допустимо: 3–10 мм", form.ThicknessRangeText);
-            Assert.Equal("Допустимо: 30–100 мм", form.SectionWidthRangeText);
-            Assert.Contains("от 2 до 6", form.SectionCountRangeText);
-            Assert.False(form.HasDivider);
-            Assert.False(form.HasErrors);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.LengthText, Is.Empty);
+            Assert.That(form.WidthText, Is.Empty);
+            Assert.That(form.HeightText, Is.Empty);
+            Assert.That(form.ThicknessText, Is.Empty);
+            Assert.That(form.SectionCountText, Is.Empty);
+            Assert.That(form.SectionWidthText, Is.Empty);
+            Assert.That(
+                form.LengthRangeText,
+                Is.EqualTo("Допустимо: 200–500 мм"));
+            Assert.That(
+                form.WidthRangeText,
+                Is.EqualTo("Допустимо: 100–250 мм"));
+            Assert.That(
+                form.HeightRangeText,
+                Is.EqualTo("Допустимо: 50–150 мм"));
+            Assert.That(
+                form.ThicknessRangeText,
+                Is.EqualTo("Допустимо: 3–10 мм"));
+            Assert.That(
+                form.SectionWidthRangeText,
+                Is.EqualTo("Допустимо: 30–100 мм"));
+            Assert.That(
+                form.SectionCountRangeText,
+                Does.Contain("от 2 до 6"));
+            Assert.That(form.HasDivider, Is.False);
+            Assert.That(form.HasErrors, Is.False);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
         }
 
         /// <summary>
@@ -43,10 +56,9 @@ namespace ViewModel.Tests
         /// <param name="thickness">Толщина элементов в мм.</param>
         /// <param name="count">Количество секций.</param>
         /// <param name="shown">Расчётная ширина на экране.</param>
-        [Theory]
-        [InlineData(200, 100, 50, 3.0, 2, "95,5")]
-        [InlineData(350, 175, 100, 6.5, 4, "79,375")]
-        [InlineData(500, 250, 150, 10.0, 6, "71,666")]
+        [TestCase(200, 100, 50, 3.0, 2, "95,5")]
+        [TestCase(350, 175, 100, 6.5, 4, "79,375")]
+        [TestCase(500, 250, 150, 10.0, 6, "71,666")]
         public void BuildPassesOriginalDimensions(
             int length,
             int width,
@@ -65,16 +77,17 @@ namespace ViewModel.Tests
                 SectionCountText = $"{count}",
             };
 
-            Assert.Equal(shown, form.SectionWidthText);
+            Assert.That(form.SectionWidthText, Is.EqualTo(shown));
             form.BuildCommand.Execute(null);
 
-            var model = Assert.Single(builder.Calls);
-            Assert.Equal(length, model.Length);
-            Assert.Equal(width, model.Width);
-            Assert.Equal(height, model.Height);
-            Assert.Equal((decimal)thickness, model.Thickness);
-            Assert.Equal(count, model.SectionCount);
-            Assert.Null(model.GetDividerBounds());
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            var model = builder.Calls[0];
+            Assert.That(model.Length, Is.EqualTo((decimal)length));
+            Assert.That(model.Width, Is.EqualTo((decimal)width));
+            Assert.That(model.Height, Is.EqualTo((decimal)height));
+            Assert.That(model.Thickness, Is.EqualTo((decimal)thickness));
+            Assert.That(model.SectionCount, Is.EqualTo(count));
+            Assert.That(model.GetDividerBounds(), Is.Null);
         }
 
         /// <summary>
@@ -82,10 +95,9 @@ namespace ViewModel.Tests
         /// </summary>
         /// <param name="length">Наружная длина.</param>
         /// <param name="shown">Ожидаемый текст ширины.</param>
-        [Theory]
-        [InlineData("470,004", "74,834")]
-        [InlineData("470.0039", "74,833")]
-        [InlineData("470", "74,833")]
+        [TestCase("470,004", "74,834")]
+        [TestCase("470.0039", "74,833")]
+        [TestCase("470", "74,833")]
         public void DisplayTruncatesButBuildUsesFullWidth(
             string length,
             string shown)
@@ -93,137 +105,149 @@ namespace ViewModel.Tests
             var builder = new MockBuilder();
             var form = FilledForm(builder);
             form.LengthText = length;
-            Assert.Equal(shown, form.SectionWidthText);
+            Assert.That(form.SectionWidthText, Is.EqualTo(shown));
             form.BuildCommand.Execute(null);
-            var model = Assert.Single(builder.Calls);
-            Assert.Equal((model.Length - 21) / 6, model.SectionWidth);
-            Assert.Equal("Модель построена.", form.StatusMessage);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            var model = builder.Calls[0];
+            Assert.That(
+                model.SectionWidth,
+                Is.EqualTo((model.Length - 21) / 6));
+            Assert.That(form.StatusMessage, Is.EqualTo("Модель построена."));
         }
 
         /// <summary>
         /// Ошибочное количество секций блокирует построение.
         /// </summary>
         /// <param name="text">Введённый текст.</param>
-        [Theory]
-        [InlineData("oops")]
-        [InlineData("4.5")]
-        [InlineData("7")]
+        [TestCase("oops")]
+        [TestCase("4.5")]
+        [TestCase("7")]
         public void InvalidCountPreventsBuild(string text)
         {
             var builder = new MockBuilder();
             var form = FilledForm(builder);
             form.SectionCountText = text;
-            Assert.True(form.HasErrors);
-            Assert.Empty(form.SectionWidthText);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.HasErrors, Is.True);
+            Assert.That(form.SectionWidthText, Is.Empty);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
             form.BuildCommand.Execute(null);
-            Assert.Empty(builder.Calls);
+            Assert.That(builder.Calls, Is.Empty);
         }
 
         /// <summary>Усечение подсказки не ослабляет границу.</summary>
-        [Fact]
+        [Test]
         public void LengthHintTruncatesButValidationUsesExactLimit()
         {
             var form = FilledForm(new MockBuilder());
             form.ThicknessText = "3,12349";
-            Assert.Equal("Допустимо: ≈201,864–500 мм", form.LengthRangeText);
+            Assert.That(
+                form.LengthRangeText,
+                Is.EqualTo("Допустимо: ≈201,864–500 мм"));
             form.LengthText = "201,864";
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
             form.LengthText = "201,86443";
-            Assert.True(form.BuildCommand.CanExecute(null));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.True);
         }
 
         /// <summary>Смена подсказок без замены введённых L, N и T.</summary>
-        [Fact]
+        [Test]
         public void LengthAndCountHintsUpdateInBothDirections()
         {
             var builder = new MockBuilder();
             var form = FilledForm(builder);
-            Assert.Contains("от 5 до 6", form.SectionCountRangeText);
-            Assert.Contains("201–500", form.LengthRangeText);
+            Assert.That(
+                form.SectionCountRangeText,
+                Does.Contain("от 5 до 6"));
+            Assert.That(form.LengthRangeText, Does.Contain("201–500"));
 
             form.LengthText = "200";
-            Assert.Contains("от 2 до 5", form.SectionCountRangeText);
-            Assert.Equal("6", form.SectionCountText);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(
+                form.SectionCountRangeText,
+                Does.Contain("от 2 до 5"));
+            Assert.That(form.SectionCountText, Is.EqualTo("6"));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
 
             form.SectionCountText = "2";
-            Assert.Contains("200–209", form.LengthRangeText);
-            Assert.Equal("95,5", form.SectionWidthText);
-            Assert.True(form.BuildCommand.CanExecute(null));
+            Assert.That(form.LengthRangeText, Does.Contain("200–209"));
+            Assert.That(form.SectionWidthText, Is.EqualTo("95,5"));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.True);
 
             form.ThicknessText = "10";
-            Assert.Contains("от 2 до 4", form.SectionCountRangeText);
-            Assert.Contains("200–230", form.LengthRangeText);
-            Assert.Equal("200", form.LengthText);
+            Assert.That(
+                form.SectionCountRangeText,
+                Does.Contain("от 2 до 4"));
+            Assert.That(form.LengthRangeText, Does.Contain("200–230"));
+            Assert.That(form.LengthText, Is.EqualTo("200"));
             form.BuildCommand.Execute(null);
-            Assert.Equal(85m, Assert.Single(builder.Calls).SectionWidth);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            Assert.That(builder.Calls[0].SectionWidth, Is.EqualTo(85m));
         }
 
         /// <summary>Одно пояснение для двух подсвеченных полей.</summary>
-        [Fact]
+        [Test]
         public void LayoutErrorHighlightsBothInputsWithOneMessage()
         {
             var form = FilledForm(new MockBuilder());
             string length = nameof(form.LengthText);
             string count = nameof(form.SectionCountText);
             form.SectionCountText = "4";
-            Assert.NotEmpty(form.GetErrors(length));
-            Assert.NotEmpty(form.GetErrors(count));
-            Assert.Contains("больше 100", form[length]);
-            Assert.Empty(form[count]);
+            Assert.That(form.GetErrors(length), Is.Not.Empty);
+            Assert.That(form.GetErrors(count), Is.Not.Empty);
+            Assert.That(form[length], Does.Contain("больше 100"));
+            Assert.That(form[count], Is.Empty);
 
             form.SectionCountText = "1";
-            Assert.Empty(form.GetErrors(length));
-            Assert.Contains("от 5 до 6", form[count]);
+            Assert.That(form.GetErrors(length), Is.Empty);
+            Assert.That(form[count], Does.Contain("от 5 до 6"));
 
             form.SectionCountText = "5";
-            Assert.Empty(form.GetErrors(length));
-            Assert.Empty(form.GetErrors(count));
-            Assert.True(form.BuildCommand.CanExecute(null));
+            Assert.That(form.GetErrors(length), Is.Empty);
+            Assert.That(form.GetErrors(count), Is.Empty);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.True);
         }
 
         /// <summary>Ошибка снимается при исправлении значения.</summary>
-        [Fact]
+        [Test]
         public void ErrorClearsWhenCorrected()
         {
             var form = new MainViewModel(new MockBuilder());
             form.LengthText = "abc";
-            Assert.Single(
-                form.GetErrors(nameof(form.LengthText)).Cast<string>());
-            Assert.Empty(form[nameof(form.WidthText)]);
+            Assert.That(
+                form.GetErrors(nameof(form.LengthText)).Cast<string>(),
+                Has.Exactly(1).Items);
+            Assert.That(form[nameof(form.WidthText)], Is.Empty);
             form.LengthText = "470";
-            Assert.False(form.HasErrors);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.HasErrors, Is.False);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
         }
 
         /// <summary>
         /// Выключенная перегородка не участвует в валидации.
         /// </summary>
-        [Fact]
+        [Test]
         public void TurningOffDividerIgnoresInvalidHiddenValues()
         {
             var builder = new MockBuilder();
             var form = FilledForm(builder);
             form.HasDivider = true;
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
             form.DividedSectionText = "7";
             form.DividerOffsetText = "141";
-            Assert.True(form.HasErrors);
+            Assert.That(form.HasErrors, Is.True);
             form.HasDivider = false;
-            Assert.False(form.HasErrors);
+            Assert.That(form.HasErrors, Is.False);
             form.BuildCommand.Execute(null);
-            var model = Assert.Single(builder.Calls);
-            Assert.Null(model.DividedSection);
-            Assert.Null(model.DividerOffset);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            var model = builder.Calls[0];
+            Assert.That(model.DividedSection, Is.Null);
+            Assert.That(model.DividerOffset, Is.Null);
         }
 
         /// <summary>Передаёт построителю номер секции и смещение.</summary>
         /// <param name="section">Номер секции.</param>
-        [Theory]
-        [InlineData("1")]
-        [InlineData("3")]
-        [InlineData("6")]
+        [TestCase("1")]
+        [TestCase("3")]
+        [TestCase("6")]
         public void BuildPassesChosenSectionAndOffset(string section)
         {
             var builder = new MockBuilder();
@@ -232,13 +256,14 @@ namespace ViewModel.Tests
             form.DividedSectionText = section;
             form.DividerOffsetText = "70,25";
             form.BuildCommand.Execute(null);
-            var model = Assert.Single(builder.Calls);
-            Assert.Equal(section, $"{model.DividedSection}");
-            Assert.Equal(70.25m, model.DividerOffset);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            var model = builder.Calls[0];
+            Assert.That($"{model.DividedSection}", Is.EqualTo(section));
+            Assert.That(model.DividerOffset, Is.EqualTo(70.25m));
         }
 
         /// <summary>Сброс очищает форму, расчёт и подсветку.</summary>
-        [Fact]
+        [Test]
         public void ResetClearsInputAndCalculatedWidth()
         {
             var form = FilledForm(new MockBuilder());
@@ -246,22 +271,22 @@ namespace ViewModel.Tests
             form.DividedSectionText = "1";
             form.DividerOffsetText = "bad";
             form.ResetCommand.Execute(null);
-            Assert.False(form.HasDivider);
-            Assert.Empty(form.DividedSectionText);
-            Assert.Empty(form.DividerOffsetText);
-            Assert.Empty(form.SectionWidthText);
-            Assert.Empty(form.LengthText);
-            Assert.Empty(form.WidthText);
-            Assert.Empty(form.HeightText);
-            Assert.Empty(form.ThicknessText);
-            Assert.Empty(form.SectionCountText);
-            Assert.False(form.HasErrors);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(form.HasDivider, Is.False);
+            Assert.That(form.DividedSectionText, Is.Empty);
+            Assert.That(form.DividerOffsetText, Is.Empty);
+            Assert.That(form.SectionWidthText, Is.Empty);
+            Assert.That(form.LengthText, Is.Empty);
+            Assert.That(form.WidthText, Is.Empty);
+            Assert.That(form.HeightText, Is.Empty);
+            Assert.That(form.ThicknessText, Is.Empty);
+            Assert.That(form.SectionCountText, Is.Empty);
+            Assert.That(form.HasErrors, Is.False);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
         }
 
         /// <summary>Ошибка построения снимает блокировку команд.</summary>
         /// <returns>Задача проверки завершения команды.</returns>
-        [Fact]
+        [Test]
         public async Task BusyBlocksRepeatCommandsAndRecoversAfterFailure()
         {
             var pending = new TaskCompletionSource(
@@ -278,28 +303,28 @@ namespace ViewModel.Tests
                 }
             };
             form.BuildCommand.Execute(null);
-            Assert.True(form.IsBusy);
-            Assert.False(form.ResetCommand.CanExecute(null));
+            Assert.That(form.IsBusy, Is.True);
+            Assert.That(form.ResetCommand.CanExecute(null), Is.False);
             form.ResetCommand.Execute(null);
-            Assert.Equal("470", form.LengthText);
+            Assert.That(form.LengthText, Is.EqualTo("470"));
             form.BuildCommand.Execute(null);
-            Assert.Single(builder.Calls);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
             pending.SetException(
                 new InvalidOperationException("Сбой построителя"));
             await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Contains("Сбой построителя", form.StatusMessage);
-            Assert.True(form.BuildCommand.CanExecute(null));
+            Assert.That(form.StatusMessage, Does.Contain("Сбой построителя"));
+            Assert.That(form.BuildCommand.CanExecute(null), Is.True);
             builder.Result = Task.CompletedTask;
             form.LengthText = "441";
             form.BuildCommand.Execute(null);
-            Assert.Equal(2, builder.Calls.Count);
-            Assert.Equal(470m, builder.Calls[0].Length);
-            Assert.Equal(441m, builder.Calls[1].Length);
-            Assert.Equal("Модель построена.", form.StatusMessage);
+            Assert.That(builder.Calls, Has.Count.EqualTo(2));
+            Assert.That(builder.Calls[0].Length, Is.EqualTo(470m));
+            Assert.That(builder.Calls[1].Length, Is.EqualTo(441m));
+            Assert.That(form.StatusMessage, Is.EqualTo("Модель построена."));
         }
 
         /// <summary>Номер секции можно ввести до количества.</summary>
-        [Fact]
+        [Test]
         public void SectionIndexWaitsForValidCount()
         {
             var form = new MainViewModel(new MockBuilder())
@@ -309,19 +334,25 @@ namespace ViewModel.Tests
                 DividerOffsetText = "70",
             };
 
-            Assert.Contains("укажите", form.DividedSectionRangeText);
-            Assert.Empty(form[nameof(form.DividedSectionText)]);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(
+                form.DividedSectionRangeText,
+                Does.Contain("укажите"));
+            Assert.That(form[nameof(form.DividedSectionText)], Is.Empty);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
             form.SectionCountText = "3";
-            Assert.Contains("от 1 до 3", form.DividedSectionRangeText);
-            Assert.NotEmpty(form[nameof(form.DividedSectionText)]);
+            Assert.That(
+                form.DividedSectionRangeText,
+                Does.Contain("от 1 до 3"));
+            Assert.That(form[nameof(form.DividedSectionText)], Is.Not.Empty);
             form.SectionCountText = "4";
-            Assert.Contains("от 1 до 4", form.DividedSectionRangeText);
-            Assert.Empty(form[nameof(form.DividedSectionText)]);
+            Assert.That(
+                form.DividedSectionRangeText,
+                Does.Contain("от 1 до 4"));
+            Assert.That(form[nameof(form.DividedSectionText)], Is.Empty);
         }
 
         /// <summary>Смена размеров пересчитывает положение границы.</summary>
-        [Fact]
+        [Test]
         public void OffsetRevalidatesOnWidthAndThicknessChange()
         {
             var builder = new MockBuilder();
@@ -329,35 +360,35 @@ namespace ViewModel.Tests
             form.HasDivider = true;
             form.DividedSectionText = "6";
             form.DividerOffsetText = "140,9999";
-            Assert.True(form.BuildCommand.CanExecute(null));
-            Assert.Contains("141", form.DividerRangeText);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.True);
+            Assert.That(form.DividerRangeText, Does.Contain("141"));
 
             form.WidthText = "149";
-            Assert.False(form.BuildCommand.CanExecute(null));
-            Assert.Contains("140", form.DividerRangeText);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
+            Assert.That(form.DividerRangeText, Does.Contain("140"));
             form.WidthText = "150";
             form.ThicknessText = "4";
-            Assert.Contains("138", form.DividerRangeText);
+            Assert.That(form.DividerRangeText, Does.Contain("138"));
             form.BuildCommand.Execute(null);
-            Assert.Empty(builder.Calls);
+            Assert.That(builder.Calls, Is.Empty);
 
             form.DividerOffsetText = "137,999";
             form.BuildCommand.Execute(null);
-            var built = Assert.Single(builder.Calls);
-            Assert.Equal(4m, built.Thickness);
-            Assert.Equal(137.999m, built.DividerOffset);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            var built = builder.Calls[0];
+            Assert.That(built.Thickness, Is.EqualTo(4m));
+            Assert.That(built.DividerOffset, Is.EqualTo(137.999m));
         }
 
         /// <summary>Оба поля перегородки обязательны.</summary>
         /// <param name="index">Номер секции.</param>
         /// <param name="offset">Расстояние до перегородки.</param>
-        [Theory]
-        [InlineData("", "10")]
-        [InlineData("1", "")]
-        [InlineData("1,5", "10")]
-        [InlineData("1", "abc")]
-        [InlineData("2", "0")]
-        [InlineData("2", "141")]
+        [TestCase("", "10")]
+        [TestCase("1", "")]
+        [TestCase("1,5", "10")]
+        [TestCase("1", "abc")]
+        [TestCase("2", "0")]
+        [TestCase("2", "141")]
         public void InvalidDividerBlocksBuild(string index, string offset)
         {
             var builder = new MockBuilder();
@@ -367,12 +398,12 @@ namespace ViewModel.Tests
             form.DividerOffsetText = offset;
             form.BuildCommand.Execute(null);
 
-            Assert.Empty(builder.Calls);
-            Assert.False(form.BuildCommand.CanExecute(null));
+            Assert.That(builder.Calls, Is.Empty);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
         }
 
         /// <summary>Усечение до 100 мм не отменяет проверку.</summary>
-        [Fact]
+        [Test]
         public void DisplayCannotMakeOversizedSectionValid()
         {
             var builder = new MockBuilder();
@@ -380,18 +411,20 @@ namespace ViewModel.Tests
             form.SectionCountText = "2";
             form.LengthText = "209.0001";
 
-            Assert.Equal("100", form.SectionWidthText);
-            Assert.Contains("больше 100", form[nameof(form.LengthText)]);
+            Assert.That(form.SectionWidthText, Is.EqualTo("100"));
+            Assert.That(
+                form[nameof(form.LengthText)],
+                Does.Contain("больше 100"));
             form.BuildCommand.Execute(null);
-            Assert.Empty(builder.Calls);
+            Assert.That(builder.Calls, Is.Empty);
 
             form.LengthText = "209";
             form.BuildCommand.Execute(null);
-            Assert.Single(builder.Calls);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
         }
 
         /// <summary>Без построителя форму запустить нельзя.</summary>
-        [Fact]
+        [Test]
         public void ConstructorRequiresBuilder()
         {
             Assert.Throws<ArgumentNullException>(
@@ -401,7 +434,7 @@ namespace ViewModel.Tests
         /// <summary>
         /// Проверяет уведомления, которые WPF получает без нажатия кнопок.
         /// </summary>
-        [Fact]
+        [Test]
         public void ChangingWidthNotifiesErrorsAndCommand()
         {
             var form = FilledForm(new MockBuilder());
@@ -412,22 +445,22 @@ namespace ViewModel.Tests
                 canBuild = form.BuildCommand.CanExecute(null);
 
             form.WidthText = "99";
-            Assert.Equal(nameof(form.WidthText), changed);
-            Assert.False(canBuild);
-            Assert.Empty(form.GetErrors(null));
-            Assert.Empty(form.GetErrors(nameof(form.LengthText)));
+            Assert.That(changed, Is.EqualTo(nameof(form.WidthText)));
+            Assert.That(canBuild, Is.False);
+            Assert.That(form.GetErrors(null), Is.Empty);
+            Assert.That(form.GetErrors(nameof(form.LengthText)), Is.Empty);
 
             changed = null;
             form.WidthText = "100";
-            Assert.Equal(nameof(form.WidthText), changed);
-            Assert.True(canBuild);
-            Assert.Empty(form.GetErrors(nameof(form.WidthText)));
+            Assert.That(changed, Is.EqualTo(nameof(form.WidthText)));
+            Assert.That(canBuild, Is.True);
+            Assert.That(form.GetErrors(nameof(form.WidthText)), Is.Empty);
         }
 
         /// <summary>
         /// После снятия фокуса с поля команда получает окончательный ввод.
         /// </summary>
-        [Fact]
+        [Test]
         public void InvalidFinalEditCancelsBuildAndReleasesForm()
         {
             var builder = new MockBuilder();
@@ -442,10 +475,10 @@ namespace ViewModel.Tests
 
             form.BuildCommand.Execute(null);
 
-            Assert.Empty(builder.Calls);
-            Assert.False(form.IsBusy);
-            Assert.True(form.HasErrors);
-            Assert.True(form.ResetCommand.CanExecute(null));
+            Assert.That(builder.Calls, Is.Empty);
+            Assert.That(form.IsBusy, Is.False);
+            Assert.That(form.HasErrors, Is.True);
+            Assert.That(form.ResetCommand.CanExecute(null), Is.True);
         }
 
         /// <summary>Заполняет только пользовательские поля формы.</summary>
