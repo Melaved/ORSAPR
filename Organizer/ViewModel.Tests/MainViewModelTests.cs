@@ -95,8 +95,8 @@ namespace ViewModel.Tests
         /// </summary>
         /// <param name="length">Наружная длина.</param>
         /// <param name="shown">Ожидаемый текст ширины.</param>
-        [TestCase("470,004", "74,834")]
-        [TestCase("470.0039", "74,833")]
+        [TestCase("470,01", "74,835")]
+        [TestCase("470.02", "74,836")]
         [TestCase("470", "74,833")]
         public void DisplayTruncatesButBuildUsesFullWidth(
             string length,
@@ -122,6 +122,9 @@ namespace ViewModel.Tests
         [TestCase("oops")]
         [TestCase("4.5")]
         [TestCase("7")]
+        [TestCase("+6")]
+        [TestCase(" 6")]
+        [TestCase("06")]
         public void InvalidCountPreventsBuild(string text)
         {
             var builder = new MockBuilder();
@@ -134,19 +137,50 @@ namespace ViewModel.Tests
             Assert.That(builder.Calls, Is.Empty);
         }
 
-        /// <summary>Усечение подсказки не ослабляет границу.</summary>
+        /// <summary>Точная граница при толщине с двумя знаками.</summary>
         [Test]
-        public void LengthHintTruncatesButValidationUsesExactLimit()
+        public void LengthHintMatchesExactLimit()
         {
             var form = FilledForm(new MockBuilder());
-            form.ThicknessText = "3,12349";
+            form.ThicknessText = "3,12";
             Assert.That(
                 form.LengthRangeText,
-                Is.EqualTo("Допустимо: ≈201,864–500 мм"));
-            form.LengthText = "201,864";
+                Is.EqualTo("Допустимо: 201,84–500 мм"));
+            form.LengthText = "201,83";
             Assert.That(form.BuildCommand.CanExecute(null), Is.False);
-            form.LengthText = "201,86443";
+            form.LengthText = "201,84";
             Assert.That(form.BuildCommand.CanExecute(null), Is.True);
+        }
+
+        /// <summary>При ошибке размер не подменяется.</summary>
+        /// <param name="text">Неподходящий размер корпуса.</param>
+        [TestCase("209,0001")]
+        [TestCase("300.001")]
+        [TestCase("300.00000000000000000000000000001")]
+        [TestCase("300,")]
+        [TestCase("300..1")]
+        [TestCase("3e2")]
+        [TestCase("300 мм")]
+        [TestCase(" 300")]
+        [TestCase("+300")]
+        [TestCase("300\n")]
+        public void InvalidSizeIsNeverRounded(string text)
+        {
+            var builder = new MockBuilder();
+            var form = FilledForm(builder);
+            form.SectionCountText = "4";
+            form.LengthText = text;
+            Assert.That(form.LengthText, Is.EqualTo(text));
+            Assert.That(form[nameof(form.LengthText)], Does.Contain("двух"));
+            Assert.That(form.SectionWidthText, Is.Empty);
+            Assert.That(form.BuildCommand.CanExecute(null), Is.False);
+            form.BuildCommand.Execute(null);
+            Assert.That(builder.Calls, Is.Empty);
+
+            form.LengthText = "300,01";
+            form.BuildCommand.Execute(null);
+            Assert.That(builder.Calls, Has.Count.EqualTo(1));
+            Assert.That(builder.Calls[0].Length, Is.EqualTo(300.01m));
         }
 
         /// <summary>Смена подсказок без замены введённых L, N и T.</summary>
@@ -359,7 +393,7 @@ namespace ViewModel.Tests
             var form = FilledForm(builder);
             form.HasDivider = true;
             form.DividedSectionText = "6";
-            form.DividerOffsetText = "140,9999";
+            form.DividerOffsetText = "140,99";
             Assert.That(form.BuildCommand.CanExecute(null), Is.True);
             Assert.That(form.DividerRangeText, Does.Contain("141"));
 
@@ -372,12 +406,12 @@ namespace ViewModel.Tests
             form.BuildCommand.Execute(null);
             Assert.That(builder.Calls, Is.Empty);
 
-            form.DividerOffsetText = "137,999";
+            form.DividerOffsetText = "137,99";
             form.BuildCommand.Execute(null);
             Assert.That(builder.Calls, Has.Count.EqualTo(1));
             var built = builder.Calls[0];
             Assert.That(built.Thickness, Is.EqualTo(4m));
-            Assert.That(built.DividerOffset, Is.EqualTo(137.999m));
+            Assert.That(built.DividerOffset, Is.EqualTo(137.99m));
         }
 
         /// <summary>Оба поля перегородки обязательны.</summary>
@@ -389,6 +423,8 @@ namespace ViewModel.Tests
         [TestCase("1", "abc")]
         [TestCase("2", "0")]
         [TestCase("2", "141")]
+        [TestCase("1", "70,251")]
+        [TestCase("+1", "70")]
         public void InvalidDividerBlocksBuild(string index, string offset)
         {
             var builder = new MockBuilder();
@@ -402,16 +438,16 @@ namespace ViewModel.Tests
             Assert.That(form.BuildCommand.CanExecute(null), Is.False);
         }
 
-        /// <summary>Усечение до 100 мм не отменяет проверку.</summary>
+        /// <summary>Ширина выше 100 мм блокирует построение.</summary>
         [Test]
-        public void DisplayCannotMakeOversizedSectionValid()
+        public void OversizedSectionPreventsBuild()
         {
             var builder = new MockBuilder();
             var form = FilledForm(builder);
             form.SectionCountText = "2";
-            form.LengthText = "209.0001";
+            form.LengthText = "209.01";
 
-            Assert.That(form.SectionWidthText, Is.EqualTo("100"));
+            Assert.That(form.SectionWidthText, Is.EqualTo("100,005"));
             Assert.That(
                 form[nameof(form.LengthText)],
                 Does.Contain("больше 100"));

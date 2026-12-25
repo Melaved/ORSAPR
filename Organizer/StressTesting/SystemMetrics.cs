@@ -7,7 +7,7 @@ namespace StressTesting
     /// <summary>Общесистемные счётчики Windows.</summary>
     internal static class SystemMetrics
     {
-        /// <summary>Число байтов в одном двоичном гигабайте.</summary>
+        /// <summary>Число байтов в одном гибибайте (ГиБ).</summary>
         private const decimal BytesPerGigabyte = 1024m * 1024 * 1024;
 
         /// <summary>Измеряет суммарное время по процессорам.</summary>
@@ -40,7 +40,7 @@ namespace StressTesting
         }
 
         /// <summary>Читает объём занятой физической памяти всей ОС.</summary>
-        /// <returns>Занятая память в ГБ.</returns>
+        /// <returns>Занятая память в ГиБ.</returns>
         internal static decimal ReadUsedMemory()
         {
             var status = new MemoryStatus

@@ -51,7 +51,7 @@ namespace StressTesting
             }
         }
 
-        /// <summary>Выполняет серию до лимита или Ctrl+C.</summary>
+        /// <summary>Выполняет серию до сбоя, лимита или Ctrl+C.</summary>
         /// <param name="limit">Ноль означает серию без лимита.</param>
         private static void Run(int limit)
         {
@@ -71,32 +71,70 @@ namespace StressTesting
             string fileName =
                 $"stress-{DateTime.Now:yyyyMMdd-HHmmss-fff}.csv";
             string path = Path.Combine(directory.FullName, fileName);
-            using var file = new FileStream(path, FileMode.CreateNew);
+            using var file = new FileStream(
+                path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             using var log = new StreamWriter(file, Encoding.UTF8);
+            string statusPath = Path.ChangeExtension(path, ".log");
+            using var status = new StreamWriter(
+                statusPath, false, Encoding.UTF8);
+            status.AutoFlush = true;
+            status.WriteLine($"Начало {DateTimeOffset.Now:O}");
+            status.WriteLine($"Данные {fileName}");
+            status.WriteLine(limit == 0 ? "Без лимита" : $"Лимит {limit}");
+            status.WriteLine(
+                $"Корпус {parameters.Length} × {parameters.Width} × " +
+                $"{parameters.Height} мм, толщина {parameters.Thickness} мм");
+            status.WriteLine(
+                $"Секций {parameters.SectionCount}, перегородка в секции " +
+                $"{parameters.DividedSection}, " +
+                $"отступ {parameters.DividerOffset} мм");
             log.AutoFlush = true;
-            log.WriteLine("Модель;Время (мс);ОЗУ (ГБ);Загрузка ЦП (%)");
+            log.WriteLine("Модель;Время (мс);ОЗУ (ГиБ);Загрузка ЦП (%)");
             Console.WriteLine($"Файл измерений — {path}");
+            Console.WriteLine($"Журнал — {statusPath}");
             Console.WriteLine("Для остановки нажмите Ctrl+C.");
 
             long count = 0;
-            while (!_stopRequested && (limit == 0 || count < limit))
+            try
             {
-                var start = SystemMetrics.ReadCpuTimes();
-                TimeSpan duration = builder.MeasureBuild(parameters);
-                var end = SystemMetrics.ReadCpuTimes();
-                decimal? load = SystemMetrics.CalculateCpuLoad(start, end);
-                decimal memory = SystemMetrics.ReadUsedMemory();
-                decimal elapsed =
-                    (decimal)duration.Ticks / TimeSpan.TicksPerMillisecond;
-                string time = Format(elapsed);
-                string cpu = load is decimal value
-                    ? Format(value)
-                    : string.Empty;
-
-                count++;
-                log.WriteLine($"{count};{time};{Format(memory)};{cpu}");
-                Console.WriteLine($"Модель {count} за {time} мс");
+                while (!_stopRequested && (limit == 0 || count < limit))
+                {
+                    var (time, memory, cpu) = Measure(builder, parameters);
+                    log.WriteLine($"{count + 1};{time};{memory};{cpu}");
+                    count++;
+                    Console.WriteLine($"Модель {count} за {time} мс");
+                }
             }
+            catch (Exception exception)
+            {
+                status.WriteLine($"Сбой {DateTimeOffset.Now:O}");
+                status.WriteLine($"Завершено замеров {count}");
+                status.WriteLine(exception);
+                throw;
+            }
+
+            string reason = _stopRequested ? "Ctrl+C" : "достигнут лимит";
+            status.WriteLine($"Остановка {DateTimeOffset.Now:O} — {reason}");
+            status.WriteLine($"Завершено замеров {count}");
+        }
+
+        /// <summary>Собирает показатели для одной детали.</summary>
+        /// <param name="builder">Построитель с закрытием детали.</param>
+        /// <param name="parameters">Одинаковый набор для всей серии.</param>
+        /// <returns>Время, занятая память и загрузка ЦП для CSV.</returns>
+        private static (string Time, string Memory, string Cpu) Measure(
+            OrganizerBuilder builder,
+            OrganizerParameters parameters)
+        {
+            var start = SystemMetrics.ReadCpuTimes();
+            TimeSpan duration = builder.MeasureBuild(parameters);
+            var end = SystemMetrics.ReadCpuTimes();
+            decimal? load = SystemMetrics.CalculateCpuLoad(start, end);
+            decimal memory = SystemMetrics.ReadUsedMemory();
+            decimal elapsed =
+                (decimal)duration.Ticks / TimeSpan.TicksPerMillisecond;
+            string cpu = load is decimal value ? Format(value) : string.Empty;
+            return (Format(elapsed), Format(memory), cpu);
         }
 
         /// <summary>Отбрасывает знаки после тысячных.</summary>

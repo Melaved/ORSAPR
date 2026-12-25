@@ -7,6 +7,7 @@ namespace ViewModel
     using System.Globalization;
     using System.Linq;
     using System.Runtime.CompilerServices;
+    using System.Text.RegularExpressions;
     using System.Windows.Input;
 
     using Core;
@@ -306,17 +307,12 @@ namespace ViewModel
 
         /// <summary>Отбрасывает знаки после тысячных для вывода.</summary>
         /// <param name="value">Расчётный размер в миллиметрах.</param>
-        /// <param name="markApproximate">Отмечать усечённую границу.</param>
         /// <returns>Размер с десятичной запятой.</returns>
-        private static string FormatSize(
-            decimal value,
-            bool markApproximate = false)
+        private static string FormatSize(decimal value)
         {
             decimal truncated =
                 decimal.Truncate(value * DisplayScale) / DisplayScale;
-            string prefix = markApproximate && truncated != value
-                ? "≈" : string.Empty;
-            return string.Create(_russianCulture, $"{prefix}{truncated}");
+            return string.Create(_russianCulture, $"{truncated}");
         }
 
         /// <summary>Показывает границы размеров в миллиметрах.</summary>
@@ -325,8 +321,8 @@ namespace ViewModel
         /// <returns>Подсказка для поля размера.</returns>
         private static string FormatRange(decimal minimum, decimal maximum)
         {
-            string min = FormatSize(minimum, markApproximate: true);
-            string max = FormatSize(maximum, markApproximate: true);
+            string min = FormatSize(minimum);
+            string max = FormatSize(maximum);
             return $"Допустимо: {min}–{max} мм";
         }
 
@@ -455,7 +451,7 @@ namespace ViewModel
 
             if (input.DividerOffsetLimit is decimal limit)
             {
-                string upper = FormatSize(limit, markApproximate: true);
+                string upper = FormatSize(limit);
                 DividerRangeText = $"Больше 0 и меньше {upper} мм";
             }
             else
@@ -477,7 +473,8 @@ namespace ViewModel
         /// <returns>Все обязательные поля содержат числа.</returns>
         private bool TryCreateParameters(out OrganizerParameters parameters)
         {
-            const string sizeError = "введите число в миллиметрах.";
+            const string sizeError =
+                "введите размер в мм, до двух знаков после запятой.";
             parameters = new OrganizerParameters
             {
                 Length = ReadMillimetres(
@@ -491,24 +488,24 @@ namespace ViewModel
                 SectionCount = ReadInteger(
                     SectionCountText,
                     nameof(SectionCountText),
-                    "N: введите целое число."),
+                    "N: введите целое число от 2 до 6."),
                 DividedSection = HasDivider
                     ? ReadInteger(
                         DividedSectionText,
                         nameof(DividedSectionText),
-                        "Номер секции должен быть целым числом.")
+                        "K: введите целое число от 1 до N.")
                     : null,
                 DividerOffset = HasDivider
                     ? ReadMillimetres(
                         DividerOffsetText,
                         nameof(DividerOffsetText),
-                        "Введите отступ в миллиметрах.")
+                        $"D: {sizeError}")
                     : null,
             };
             return _errors.Count == 0;
         }
 
-        /// <summary>Читает целое число из поля формы.</summary>
+        /// <summary>Для числа и номера секции нужна одна цифра.</summary>
         /// <param name="text">Содержимое поля.</param>
         /// <param name="fieldName">Имя свойства ввода в окне.</param>
         /// <param name="errorMessage">Сообщение при ошибке ввода.</param>
@@ -518,13 +515,9 @@ namespace ViewModel
             string fieldName,
             string errorMessage)
         {
-            if (int.TryParse(
-                text,
-                NumberStyles.Integer,
-                _russianCulture,
-                out int value))
+            if (text.Length == 1 && char.IsAsciiDigit(text[0]))
             {
-                return value;
+                return int.Parse(text, CultureInfo.InvariantCulture);
             }
 
             _errors[fieldName] = errorMessage;
@@ -532,7 +525,8 @@ namespace ViewModel
         }
 
         /// <summary>
-        /// Читает миллиметры с точкой или запятой в качестве разделителя.
+        /// Принимает миллиметры с точностью до сотых. Проверка выполняется
+        /// до преобразования, чтобы исключить округление длинных дробей.
         /// </summary>
         /// <param name="text">Содержимое поля.</param>
         /// <param name="fieldName">Имя свойства ввода в окне.</param>
@@ -543,17 +537,13 @@ namespace ViewModel
             string fieldName,
             string errorMessage)
         {
-            string normalized = text.Trim().Replace(',', '.');
-            const NumberStyles style =
-                NumberStyles.AllowLeadingSign
-                    | NumberStyles.AllowDecimalPoint;
-            if (decimal.TryParse(
-                normalized,
-                style,
-                CultureInfo.InvariantCulture,
-                out var value))
+            const string pattern = @"\A[0-9]{1,3}([.,][0-9]{1,2})?\z";
+            if (Regex.IsMatch(text, pattern))
             {
-                return value;
+                return decimal.Parse(
+                    text.Replace(',', '.'),
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture);
             }
 
             _errors[fieldName] = errorMessage;
